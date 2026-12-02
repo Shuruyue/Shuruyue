@@ -16,7 +16,7 @@ Chemical engineering and materials student in Taiwan.
 
 I build small tools for computational materials science and check the numbers they produce. What I care about most: knowing when a model should not be trusted.
 
-- Play with the interactive pages: [crystal ML under distribution shift](https://shuruyue.github.io/Materials-ML-Primer/web/data_splits.html), [ethanol–water VLE](https://shuruyue.github.io/Ethanol-Water-VLE/web/ethanol-water-vle.html), [XRD crystallite size](https://shuruyue.github.io/XRD-Analysis/web/crystallite-size.html), [urea–nitrate cell](https://shuruyue.github.io/Urea-Nitrate-Cell/web/cell-explorer.html), [quantum-dot photodetector](https://shuruyue.github.io/Quantum-Dot-Photodetector/web/quantum-dot-explorer.html), [numerical methods](https://shuruyue.github.io/Computational-Materials-Science/web/numerical-methods.html)
+- Play with the interactive pages: [crystal ML under distribution shift](https://shuruyue.github.io/Materials-ML-Primer/web/data_splits.html), [electrode voltage, lithium to sodium](https://shuruyue.github.io/Intercalation-Voltage/web/intercalation-voltage.html), [ethanol–water VLE](https://shuruyue.github.io/Ethanol-Water-VLE/web/ethanol-water-vle.html), [XRD crystallite size](https://shuruyue.github.io/XRD-Analysis/web/crystallite-size.html), [urea–nitrate cell](https://shuruyue.github.io/Urea-Nitrate-Cell/web/cell-explorer.html), [battery runtime](https://shuruyue.github.io/Battery-Prediction/web/battery.html), [quantum-dot photodetector](https://shuruyue.github.io/Quantum-Dot-Photodetector/web/quantum-dot-explorer.html), [numerical methods](https://shuruyue.github.io/Computational-Materials-Science/web/numerical-methods.html)
 - Talk with me by [email](mailto:zhongyue364@gmail.com)
 
 <br clear="right">
