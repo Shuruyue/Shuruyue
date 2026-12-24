@@ -6,6 +6,7 @@ Each value is recomputed from animation/data/*.csv and must appear in the README
 from __future__ import annotations
 
 import csv
+import statistics
 import unittest
 from pathlib import Path
 
@@ -84,6 +85,18 @@ class AnimationNumbers(unittest.TestCase):
         self.assertEqual(between(self.run561, 0, 100), between(slow, 0, 100))
         self.assertLess(max(crystalline(r) for r in slow if r["time_ps"] >= 100 and r["target_K"] >= 600), 0.03)
         self.quoted(f"ended at {100 * mean(map(crystalline, between(slow, 700, 730))):.1f} % at 300 K")
+
+    def test_seed_check(self):
+        with open(ANIMATION / "data" / "seed_check.csv", encoding="utf-8", newline="") as f:
+            runs = list(csv.DictReader(f))
+        ends = {}
+        for run in runs:
+            ends.setdefault((run["atoms"], run["schedule"]), []).append(float(run["crystalline"]))
+        for (atoms, schedule), values in ends.items():
+            self.assertEqual(len(values), 16)
+            self.quoted(f"| Cu<sub>{atoms}</sub>, `{schedule}` | {100 * statistics.median(values):.1f} % | "
+                        f"{100 * min(values):.1f} % | {100 * max(values):.1f} % | {sum(v > 0.1 for v in values)} |")
+        self.quoted(f"ended at {100 * self.end:.1f} %; {sum(v >= self.end for v in ends['561', 'fast'])} of the 16 `fast` runs")
 
     def test_time_step_check(self):
         five, two = load("timestep_check.csv")

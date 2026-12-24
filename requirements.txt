@@ -1,5 +1,6 @@
 # For rebuilding the header animation (animation/) and the quote card (cards/quote_card.py, Pillow only).
-# The stats card and the tests need the standard library only.
+# The stats card and the tests need the standard library only. animation/seed_check.py also needs asap3==3.13.11,
+# which pip compiles from source (a C++ compiler is enough).
 ase==3.29.0
 numpy==2.5.4
 pillow==13.0.0
