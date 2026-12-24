@@ -4,11 +4,13 @@ The quotes take turns, fading in and out with a CSS animation. SVG has no automa
 so lines are broken here using Georgia Italic metrics (the first font the card asks for); the wrap
 width keeps a margin for readers whose fallback serif font is wider.
 
-Run:  python cards/quote_card.py
+Run:  python cards/quote_card.py [--font path/to/font.ttf]
+Without Georgia, pass Gelasio Italic (open, on Google Fonts): it has Georgia's metrics and gives the same file.
 """
 
 from __future__ import annotations
 
+import argparse
 from html import escape
 from pathlib import Path
 
@@ -19,9 +21,11 @@ METRIC_FONT = "C:/Windows/Fonts/georgiai.ttf"
 
 QUOTES = [
     {
+        # "Conversations with God", Book 1 (1995), chapter 1. Quotation sites often add a "but" to the last
+        # sentence ("... Who You Are, but seek ..."); the text of the book has none.
         "text": ("The deepest secret is that life is not a process of discovery, but a process of "
-                 "creation. You are not discovering yourself, but creating yourself anew. Seek therefore, "
-                 "not to find out Who You Are, but seek to determine Who You Want to Be."),
+                 "creation. You are not discovering yourself, but creating yourself anew. Seek, therefore, "
+                 "not to find out Who You Are, seek to determine Who You Want to Be."),
         "author": "Neale Donald Walsch",
     },
     {
@@ -61,8 +65,8 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, width: float) -> list[str]:
     return lines
 
 
-def build(theme: dict) -> str:
-    metric = ImageFont.truetype(METRIC_FONT, FONT_SIZE)
+def build(theme: dict, metric_font: str = METRIC_FONT) -> str:
+    metric = ImageFont.truetype(metric_font, FONT_SIZE)
     wrapped = [wrap(q["text"], metric, WRAP) for q in QUOTES]
     n_lines = max(len(w) for w in wrapped)
     top = 40
@@ -104,10 +108,13 @@ def build(theme: dict) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--font", default=METRIC_FONT, help="font used to measure line widths (Georgia Italic metrics)")
+    args = parser.parse_args()
     ASSETS.mkdir(exist_ok=True)
     for name, theme in THEMES.items():
         path = ASSETS / f"quotes-{name}.svg"
-        path.write_text(build(theme), encoding="utf-8")
+        path.write_text(build(theme, args.font), encoding="utf-8", newline="\n")
         print(f"{path.name}: {path.stat().st_size} bytes")
 
 

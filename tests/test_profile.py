@@ -1,6 +1,6 @@
 """Checks for the profile repository (standard library only).
 
-- every file the README points to exists
+- every file the README points to exists, and the quote card's alt text is the text of the quotes
 - every SVG in assets/ is well-formed XML with no scripts, event handlers or external references
 - the stats card escapes text from the API and rejects colors that are not plain hex
 - the stats card counts public repositories only, and its legend names every segment of the ring
@@ -63,6 +63,12 @@ class ReadmeLinks(unittest.TestCase):
             self.assertTrue((ROOT / target).exists(), f"README points to a missing file: {target}")
 
 
+    def test_quote_card_alt_text_is_the_quotes(self):
+        svg = ET.parse(ROOT / "assets" / "quotes-light.svg").getroot()
+        quotes = svg.find("{http://www.w3.org/2000/svg}title").text
+        self.assertIn(f'alt="{quotes}"', (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
 class SvgAssets(unittest.TestCase):
     def test_well_formed_and_inert(self):
         svgs = sorted((ROOT / "assets").glob("*.svg"))
@@ -96,6 +102,10 @@ class StatsCard(unittest.TestCase):
             self.assertTrue(ring)
             self.assertEqual(ring, legend)
         self.assertEqual(ring[-1], "Other 2.0%")
+
+    def test_no_code_gives_an_empty_ring(self):
+        svg = stats_card.build(stats_card.summarize(fake_user([])), stats_card.THEMES["light"])
+        self.assertEqual(ring_and_legend(svg), ([], []))
 
     def test_title_grammar(self):
         user = fake_user([])
