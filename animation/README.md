@@ -40,8 +40,9 @@ melted and then cooled until it crystallizes again.
 
 ## Results
 
-Run shown: `--shells 6 --schedule fast`. All numbers come from `data/cu561_cna_fractions.csv` (time, set
-point, kinetic temperature, fractions). "Crystalline" means fcc + hcp + icosahedral. Temperatures are set
+Run shown: `--shells 6 --schedule fast`. Fractions and temperatures come from `data/cu561_cna_fractions.csv`
+(time, set point, kinetic temperature, fractions), and `tests/test_animation_numbers.py` recomputes them from
+the committed CSV files; what is said about single atoms comes from the trajectory, which is not committed. "Crystalline" means fcc + hcp + icosahedral. Temperatures are set
 points: averaged over 5 ps, the kinetic temperature stays within 10 K of the set point on average in every
 stage, and within 18 K while the cluster freezes, so the thermostat absorbs the latent heat as it is released.
 
@@ -102,7 +103,7 @@ can be crystalline.
 
 ```bash
 pip install -r requirements.txt
-python animation/crystallization_md.py --shells 6           # about 3 h on one CPU core (i5-13400)
+python animation/crystallization_md.py --shells 6           # about 3 h on one desktop, one core
 python animation/render_header.py --system cu561 --header   # about 20 min; uses all cores
 python animation/timestep_check.py                          # NVE time-step check, a few minutes
 python animation/render_header.py --system cu147 --csv-only # fractions only, for the Cu147 test
