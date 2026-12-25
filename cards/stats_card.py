@@ -175,7 +175,7 @@ def build(stats: dict, theme: dict) -> str:
     cx, cy, r, width = 402, 72, 34, 9
     circ = 2 * 3.141592653589793 * r
     langs = stats["languages"][:TOP_LANGUAGES]
-    other = 1.0 - sum(f for _, f, _ in langs)
+    other = 1.0 - sum(f for _, f, _ in langs) if langs else 0.0  # no code at all: an empty ring, not "Other 100 %"
     # drawn whenever it would show as at least 0.1 %, so the ring has no unlabeled gap
     segments = langs + ([("Other", other, theme["muted"])] if round(100 * other, 1) > 0 else [])
     out.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{theme["track"]}" stroke-width="{width}"/>')
@@ -205,7 +205,7 @@ def main() -> None:
     print("languages:", [(n, round(100 * f, 1)) for n, f, _ in stats["languages"][:8]])
     ASSETS.mkdir(exist_ok=True)
     for name, theme in THEMES.items():
-        (ASSETS / f"stats-{name}.svg").write_text(build(stats, theme), encoding="utf-8")
+        (ASSETS / f"stats-{name}.svg").write_text(build(stats, theme), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

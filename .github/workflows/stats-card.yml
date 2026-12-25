@@ -24,6 +24,8 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the new card (a push made with GITHUB_TOKEN does not start checks.yml)
+        run: python3 -m unittest tests.test_profile.SvgAssets
       - name: Commit only if the numbers changed
         run: |
           git config user.name "github-actions[bot]"

@@ -9,7 +9,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/stats-dark.svg">
-  <img src="assets/stats-light.svg" align="right" width="410" alt="GitHub stats">
+  <img src="assets/stats-light.svg" align="right" width="410" alt="GitHub stats card: stars, commits in the last year, pull requests, issues, public repositories and languages by code size">
 </picture>
 
 Chemical engineering and materials student in Taiwan.
@@ -24,7 +24,7 @@ I build small tools for computational materials science and check the numbers th
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/quotes-dark.svg">
-    <img src="assets/quotes-light.svg" width="840" alt="Quotes by Neale Donald Walsch and Andreas Buja">
+    <img src="assets/quotes-light.svg" width="840" alt="Neale Donald Walsch: The deepest secret is that life is not a process of discovery, but a process of creation. You are not discovering yourself, but creating yourself anew. Seek, therefore, not to find out Who You Are, seek to determine Who You Want to Be. / Andreas Buja (2000): There is no single true interpretation of anything; interpretation is a vehicle in the service of human comprehension. The value of an interpretation is in enabling others to fruitfully think about an idea.">
   </picture>
 </p>
 

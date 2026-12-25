@@ -26,11 +26,13 @@ can also see private repositories) gives the same card as the workflow.
 - `stats_card.py` uses the standard library only, so the workflow installs nothing.
 - Text from the API is HTML-escaped and language colors must be plain hex (`#RGB` / `#RRGGBB`) before they go
   into the SVG; `tests/test_profile.py` feeds hostile values to check this.
-- The cards contain no scripts and load nothing external; the tests check every SVG in `assets/`.
+- The cards contain no scripts and load nothing external; a test checks every SVG in `assets/`, and
+  the workflow runs that test on the new stats card before committing it.
 
 ## Quote sources
 
-- Neale Donald Walsch; widely attributed to him, the exact book was not checked.
+- Neale Donald Walsch, *Conversations with God, Book 1* (1995), chapter 1. The wording follows the text of the
+  book, checked in two online copies, not in print; quotation sites often add a "but" before "seek to determine".
 - Andreas Buja (2000), discussion of "Additive logistic regression: a statistical view of boosting",
   *Annals of Statistics* 28, 387–391, in the wording quoted by D. Mease and A. Wyner, "Evidence contrary to
   the statistical view of boosting", *JMLR* 9 (2008) 131–156. Buja's original text was not checked directly.
@@ -39,7 +41,8 @@ can also see private repositories) gives the same card as the workflow.
 
 ```bash
 python cards/stats_card.py --user Shuruyue   # token: $GITHUB_TOKEN, $GH_TOKEN or `gh auth token`
-python cards/quote_card.py                   # needs Pillow and Georgia Italic for line wrapping
+python cards/quote_card.py                   # needs Pillow and Georgia Italic for line wrapping;
+                                             # elsewhere: --font Gelasio-Italic.ttf (same metrics)
 ```
 
 Icons are [Primer Octicons](https://github.com/primer/octicons) (MIT License, GitHub Inc.).
