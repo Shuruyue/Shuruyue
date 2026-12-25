@@ -43,9 +43,10 @@ melted and then cooled until it crystallizes again.
 
 Run shown: `--shells 6 --schedule fast`. Fractions and temperatures come from `data/cu561_cna_fractions.csv`
 (time, set point, kinetic temperature, fractions), and `tests/test_animation_numbers.py` recomputes them from
-the committed CSV files; what is said about single atoms comes from the trajectory, which is not committed. "Crystalline" means fcc + hcp + icosahedral. Temperatures are set
-points: averaged over 5 ps, the kinetic temperature stays within 10 K of the set point on average in every
-stage, and within 18 K while the cluster freezes, so the thermostat absorbs the latent heat as it is released.
+the committed CSV files; what is said about single atoms comes from the trajectory, which is not committed.
+"Crystalline" means fcc + hcp + icosahedral. Temperatures are set points: averaged over 5 ps, the kinetic
+temperature stays within 10 K of the set point on average in every stage, and within 18 K while the cluster
+freezes, so the thermostat absorbs the latent heat as it is released.
 
 | a-CNA fraction | fcc | hcp | icosahedral | other | crystalline |
 |---|---|---|---|---|---|
@@ -71,7 +72,8 @@ can be crystalline.
   (in 2 frames a second one appears, 9–10 Å out). In the starting icosahedron that atom is the central one.
 - **Why Cu<sub>561</sub>.** A test with Cu<sub>147</sub> and the same schedule ended with 0.6 % crystalline
   atoms (21 % at the start), a disordered cluster (`data/cu147_cna_fractions.csv`), so the larger cluster was
-  used. That was one run: over 16 seeds Cu<sub>147</sub> crystallizes about as often as Cu<sub>561</sub> (below).
+  used. That was one run: over 16 seeds Cu<sub>147</sub> ends above 10 % as often as Cu<sub>561</sub> (below),
+  although more of it is surface (92 of its 147 atoms, against 252 of 561 here).
 - **The slower schedule.** The `slow-freeze` run (`data/cu561_slowfreeze_cna_fractions.csv`)
   is identical to the one shown, bit for bit, up to 100 ps; five picoseconds after the schedules split,
   some atoms already differ by more than an interatomic distance. Cooled at 1 K/ps from 1000 to 600 K, it
@@ -80,19 +82,19 @@ can be crystalline.
 
 ### How much is chance
 
-Nucleation is a random event, so `seed_check.py` repeats the three runs with seeds 1 to 16. It uses the EMT
-of ASAP, the same potential with a slightly different cutoff, so none of its runs is the one shown.
+Nucleation is a random event, so `seed_check.py` repeats the three runs with seeds 1 to 16. It uses ASE's EMT
+compiled with numba (`fast_emt.py`), about 50 times faster and equal to round-off, which the script checks first.
 
 | Crystalline fraction at the end, 16 seeds | median | lowest | highest | runs above 10 % |
 |---|---|---|---|---|
-| Cu<sub>561</sub>, `fast` | 6.7 % | 0.8 % | 40.3 % | 5 |
-| Cu<sub>561</sub>, `slow-freeze` | 42.5 % | 3.3 % | 50.7 % | 12 |
-| Cu<sub>147</sub>, `fast` | 6.3 % | 0.2 % | 32.1 % | 7 |
+| Cu<sub>561</sub>, `fast` | 7.2 % | 0.7 % | 22.4 % | 6 |
+| Cu<sub>561</sub>, `slow-freeze` | 33.4 % | 1.0 % | 49.5 % | 14 |
+| Cu<sub>147</sub>, `fast` | 7.0 % | 0.2 % | 31.1 % | 6 |
 
-- **The run in the header is a lucky one.** It ended at 36.2 %; 2 of the 16 `fast` runs got that far, and most
-  stayed largely disordered.
-- **Slower cooling helps.** Most `slow-freeze` runs crystallize, the opposite of what the single run above
-  suggests.
+- **The run in the header is a lucky one.** It ended at 36.2 %, more than any of the 16 `fast` runs, most of
+  which stayed largely disordered.
+- **Slower cooling helps.** 14 of the 16 `slow-freeze` runs end above 10 %, against 6 of the 16 `fast` runs: the
+  opposite of what the single run above suggests.
 
 ## Differences from standard practice
 
@@ -123,7 +125,7 @@ python animation/timestep_check.py                          # NVE time-step chec
 python animation/render_header.py --system cu147 --csv-only # fractions only, for the Cu147 test
 python animation/crystallization_md.py --shells 6 --schedule slow-freeze   # about 4 h
 python animation/render_header.py --system cu561_slowfreeze --csv-only
-python animation/seed_check.py                              # needs asap3 as well (see the script)
+python animation/seed_check.py                              # 48 runs, about 35 min on four cores
 ```
 
 The same seed gives the same trajectory only until differences in the last digit between machines have grown: a

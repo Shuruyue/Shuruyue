@@ -96,7 +96,14 @@ class AnimationNumbers(unittest.TestCase):
             self.assertEqual(len(values), 16)
             self.quoted(f"| Cu<sub>{atoms}</sub>, `{schedule}` | {100 * statistics.median(values):.1f} % | "
                         f"{100 * min(values):.1f} % | {100 * max(values):.1f} % | {sum(v > 0.1 for v in values)} |")
-        self.quoted(f"ended at {100 * self.end:.1f} %; {sum(v >= self.end for v in ends['561', 'fast'])} of the 16 `fast` runs")
+        fast, slow, small = (ends[key] for key in (("561", "fast"), ("561", "slow-freeze"), ("147", "fast")))
+        above = [sum(v > 0.1 for v in values) for values in (fast, slow, small)]
+        self.quoted(f"ended at {100 * self.end:.1f} %, more than any of the 16 `fast` runs, most of which")
+        self.assertGreater(self.end, max(fast))
+        self.assertLess(above[0], 8)
+        self.quoted(f"{above[1]} of the 16 `slow-freeze` runs end above 10 %, against {above[0]} of the 16 `fast` runs")
+        self.quoted("Cu<sub>147</sub> ends above 10 % as often as Cu<sub>561</sub>")
+        self.assertEqual(above[2], above[0])
 
     def test_time_step_check(self):
         five, two = load("timestep_check.csv")

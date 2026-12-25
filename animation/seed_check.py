@@ -1,14 +1,11 @@
 """How much of the outcome is chance: the runs of crystallization_md.py repeated with seeds 1 to 16.
 
-Same start, thermostat, time step and temperature schedules as crystallization_md.py, one run per seed, but with
-the EMT of ASAP (asap3), whose compiled code makes 48 runs affordable. It is the same potential as in ASE except for
-the cutoff, which ASE takes from the largest atom in its parameter table and ASAP from the atoms present
-(`EMT(asap_cutoff=True)` in ASE gives ASAP's energies). A seed therefore does not follow the trajectory that the
-same seed gives with crystallization_md.py; only the statistics compare.
+Same start, potential, thermostat, time step and temperature schedules as crystallization_md.py, one run per seed. The
+potential is compiled (fast_emt.py), which makes 48 runs affordable, and is compared with ASE's before the runs start.
 
 Output: animation/data/seed_check.csv: a-CNA fractions averaged over the final 30 ps hold at 300 K, one row per run.
 
-Run:  python animation/seed_check.py [--seeds 16] [--jobs 4]     (needs asap3 3.13.11, built from source by pip)
+Run:  python animation/seed_check.py [--seeds 16] [--jobs 4]
 """
 
 from __future__ import annotations
@@ -22,11 +19,11 @@ from multiprocessing import get_context
 import numpy as np
 from ase import units
 from ase.cluster import Icosahedron
+from ase.constraints import FixCom
+from ase.md.langevin import Langevin
 from ase.md.velocitydistribution import Stationary, ZeroRotation, thermalize_momenta
-from asap3 import EMT
-from asap3.constraints import FixCom
-from asap3.md.langevin import Langevin
 from crystallization_md import DATA, DT_FS, FRICTION_PER_FS, SAVE_EVERY, SCHEDULES, T_START, target_temperature
+from fast_emt import FastEMT, check_against_ase
 from ovito.data import DataCollection, Particles
 from ovito.modifiers import CommonNeighborAnalysisModifier as CNA
 from ovito.pipeline import Pipeline, StaticSource
@@ -50,13 +47,14 @@ def final_fractions(job: tuple[tuple[int, str], int]) -> list:
     schedule = SCHEDULES[name]
     atoms = Icosahedron("Cu", noshells=shells)
     atoms.center(vacuum=10.0)
-    atoms.calc = EMT()
+    atoms.calc = FastEMT(atoms)
     atoms.set_constraint(FixCom())
     rng = np.random.default_rng(seed)
     thermalize_momenta(atoms, temperature_K=T_START, rng=rng)
     Stationary(atoms)
     ZeroRotation(atoms)
-    dyn = Langevin(atoms, DT_FS * units.fs, temperature_K=T_START, friction=FRICTION_PER_FS / units.fs, rng=rng)
+    dyn = Langevin(atoms, DT_FS * units.fs, temperature_K=T_START,
+                   friction=FRICTION_PER_FS / units.fs, rng=rng, fixcm=False)
 
     total_ps = sum(d for d, _ in schedule)
     n_steps = round(total_ps * 1000.0 / DT_FS)
@@ -79,6 +77,8 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=16, help="seeds 1 to N for every size and schedule")
     parser.add_argument("--jobs", type=int, default=4, help="runs at the same time")
     args = parser.parse_args()
+    for shells in sorted({shells for (shells, _) in RUNS}):
+        check_against_ase(Icosahedron("Cu", noshells=shells))
     jobs = list(product(RUNS, range(1, args.seeds + 1)))
     rows = []
     with ProcessPoolExecutor(args.jobs, mp_context=get_context("spawn")) as pool:  # OVITO crashes in a forked process

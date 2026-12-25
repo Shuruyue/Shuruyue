@@ -62,7 +62,6 @@ class ReadmeLinks(unittest.TestCase):
         for target in local:
             self.assertTrue((ROOT / target).exists(), f"README points to a missing file: {target}")
 
-
     def test_quote_card_alt_text_is_the_quotes(self):
         svg = ET.parse(ROOT / "assets" / "quotes-light.svg").getroot()
         quotes = svg.find("{http://www.w3.org/2000/svg}title").text

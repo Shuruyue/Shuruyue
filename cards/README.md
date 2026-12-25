@@ -26,8 +26,8 @@ can also see private repositories) gives the same card as the workflow.
 - `stats_card.py` uses the standard library only, so the workflow installs nothing.
 - Text from the API is HTML-escaped and language colors must be plain hex (`#RGB` / `#RRGGBB`) before they go
   into the SVG; `tests/test_profile.py` feeds hostile values to check this.
-- The cards contain no scripts and load nothing external; the tests check every SVG in `assets/`, and
-  the workflow runs them on the new stats card before committing it.
+- The cards contain no scripts and load nothing external; a test checks every SVG in `assets/`, and
+  the workflow runs that test on the new stats card before committing it.
 
 ## Quote sources
 
