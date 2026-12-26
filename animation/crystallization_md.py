@@ -4,7 +4,8 @@ Potential: effective medium theory (EMT, Jacobsen, Stoltze & Norskov 1996) as sh
 Thermostat: Langevin. The temperature follows a piecewise-linear schedule (see SCHEDULES).
 
 Freezing is partly chance, so every case in CASES is run with seeds 1 to 16. A run is saved as soon as it ends, and a run
-that is already there with the same settings is not repeated: an interrupted set continues where it stopped.
+that is already there with the same settings is not repeated: an interrupted set continues where it stopped. The analysis
+scripts need all 16 seeds; --seeds with a smaller number is for a first try.
 
 Output: animation/data/runs/cu<N>_<schedule>_s<seed>.npz with positions (frames x atoms x 3, Angstrom), time (ps), target
 temperature (K) and instantaneous kinetic temperature (K) for every saved frame, plus the settings of the run as JSON.
@@ -23,6 +24,7 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from multiprocessing import get_context
 from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 from ase import units
@@ -55,6 +57,7 @@ SCHEDULES = {
     ],
 }
 CASES = [(6, "slow-freeze"), (6, "fast"), (4, "fast")]  # (icosahedral shells, schedule); 6 -> Cu561, 4 -> Cu147
+SEEDS = range(1, 17)
 DT_FS = 5.0
 SAVE_EVERY = 100          # steps between saved frames (0.5 ps)
 FRICTION_PER_FS = 0.02
@@ -83,11 +86,15 @@ def run_path(shells: int, name: str, seed: int) -> Path:
 
 
 def is_done(shells: int, name: str, seed: int) -> bool:
+    """Whether the run is saved with the same settings; a damaged file counts as missing, so the run is repeated."""
     path = run_path(shells, name, seed)
     if not path.exists():
         return False
-    with np.load(path) as saved:
-        return json.loads(str(saved["settings"])) == settings(shells, name, seed)
+    try:
+        with np.load(path) as saved:
+            return json.loads(str(saved["settings"])) == settings(shells, name, seed)
+    except (BadZipFile, EOFError, KeyError, ValueError):
+        return False
 
 
 def simulate(shells: int, name: str, seed: int) -> tuple[str, float]:
@@ -137,14 +144,14 @@ def simulate(shells: int, name: str, seed: int) -> tuple[str, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, default=16, help="seeds 1 to N for every case")
+    parser.add_argument("--seeds", type=int, default=len(SEEDS), help="only seeds 1 to N of every case")
     parser.add_argument("--jobs", type=int, default=4, help="runs at the same time")
     parser.add_argument("--force", action="store_true", help="repeat runs that are already saved")
     args = parser.parse_args()
 
     for shells in sorted({shells for shells, _ in CASES}):
         check_against_ase(Icosahedron("Cu", noshells=shells))
-    jobs = [(shells, name, seed) for shells, name in CASES for seed in range(1, args.seeds + 1)]
+    jobs = [(shells, name, seed) for shells, name in CASES for seed in SEEDS[:args.seeds]]
     todo = [job for job in jobs if args.force or not is_done(*job)]
     print(f"{len(jobs)} runs, {len(jobs) - len(todo)} already saved", flush=True)
     with ProcessPoolExecutor(args.jobs, mp_context=get_context("spawn")) as pool:

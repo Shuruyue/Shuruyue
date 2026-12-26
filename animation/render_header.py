@@ -16,12 +16,14 @@ Output: animation/data/header-{light,dark}.webp, or with --header the published 
 assets/crystallization-{light,dark}.webp, so a test render never replaces the header by accident.
 
 Run:  python animation/render_header.py --header [--frames 120] [--fps 12] [--quality 80]   (after seed_check.py)
-      python animation/render_header.py --skip-render   (new look for panels b and c only; keeps the pictures of panel a)
+      python animation/render_header.py --skip-render   (new look for panels b and c only; keeps the pictures of panel a,
+      which must be of the same run and number of frames)
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,10 +31,14 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 from ovito.io import import_file
-from ovito.modifiers import CommonNeighborAnalysisModifier, ComputePropertyModifier, SliceModifier
+from ovito.modifiers import (
+    CommonNeighborAnalysisModifier,
+    ComputePropertyModifier,
+    SliceModifier,
+)
 from ovito.vis import TachyonRenderer, Viewport
 from PIL import Image, ImageDraw, ImageFont
-from seed_check import DATA, shown_run
+from seed_check import DATA, kabsch_align, shown_run
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 FONTS = {"": "C:/Windows/Fonts/arial.ttf", "i": "C:/Windows/Fonts/ariali.ttf",  # Arial, the usual
@@ -63,18 +69,6 @@ THEMES = {
     "dark": {"page": (13, 17, 23), "border": (48, 54, 61), "text": (230, 237, 243), "muted": (139, 148, 158),
              "grid": (48, 54, 61), "line": (88, 166, 255)},
 }
-
-
-def kabsch_align(frames: np.ndarray) -> np.ndarray:
-    """Center every frame and remove rigid rotation relative to the previous frame."""
-    out = frames - frames.mean(axis=1, keepdims=True)
-    for k in range(1, len(out)):
-        h = out[k].T @ out[k - 1]
-        u, _, vt = np.linalg.svd(h)
-        d = np.sign(np.linalg.det(u @ vt))
-        rot = u @ np.diag([1.0, 1.0, d]) @ vt
-        out[k] = out[k] @ rot
-    return out
 
 
 def rotate_z(points: np.ndarray, angle: float) -> np.ndarray:
@@ -305,10 +299,15 @@ def main() -> None:
     # single atom that wanders off in the liquid does not shrink the picture
     extent = float(np.percentile(np.linalg.norm(frames, axis=2), 99.5)) + RADIUS
     png_dir = DATA / "header_frames"
+    shows, shown = png_dir / "shows.json", {"run": path.stem, "frames": n_anim}  # what the pictures in png_dir show
     if not args.skip_render:
+        shows.unlink(missing_ok=True)
         anim_xyz = DATA / "header_anim.xyz"
         write_xyz(anim_xyz, anim)
         render_cluster(anim_xyz, n_anim, extent, png_dir)
+        shows.write_text(json.dumps(shown), encoding="utf-8")
+    elif not shows.exists() or json.loads(shows.read_text(encoding="utf-8")) != shown:
+        parser.exit(1, f"--skip-render needs the pictures of {shown['run']} with {n_anim} frames; run without it first\n")
 
     ASSETS.mkdir(exist_ok=True)
     duration = int(round(1000 / args.fps))
@@ -316,8 +315,10 @@ def main() -> None:
         imgs = [compose(theme, png_dir / f"{k:04d}.png", k, n_anim, idx, table, fractions, n_atoms)
                 for k in range(n_anim)]
         out = ASSETS / f"crystallization-{name}.webp" if args.header else DATA / f"header-{name}.webp"
-        imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=duration, loop=0,
+        part = out.with_suffix(".part")  # renamed when complete: encoding takes a while
+        imgs[0].save(part, format="WEBP", save_all=True, append_images=imgs[1:], duration=duration, loop=0,
                      quality=args.quality, method=6, lossless=False, allow_mixed=True)
+        part.replace(out)
         imgs[n_anim // 2].save(DATA / f"preview-header-{name}.png")
         print(f"{out.name}: {out.stat().st_size / 1e6:.2f} MB")
 
