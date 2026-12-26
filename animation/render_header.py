@@ -9,13 +9,14 @@ outward ticks, no grid, Arial):
 (c) the a-CNA fractions (fcc, hcp, ico and their sum) against time, below the interior-atom bound.
 Panels b and c are drawn up to the current frame; a faint vertical line marks it.
 
-Every number drawn comes from the trajectory file or from OVITO's analysis of it.
+Nothing is computed here but the picture: panels b and c are drawn from data/header_run.csv, panel a from the trajectory
+of the run that seed_check.py marked for the header.
 
-Output: animation/data/<system>-{light,dark}.webp, or with --header the published profile header
+Output: animation/data/header-{light,dark}.webp, or with --header the published profile header
 assets/crystallization-{light,dark}.webp, so a test render never replaces the header by accident.
 
-Run:  python animation/render_header.py --system cu561 --header [--frames 120] [--fps 12] [--quality 80]
-      python animation/render_header.py --system cu147 --csv-only   (structure fractions only)
+Run:  python animation/render_header.py --header [--frames 120] [--fps 12] [--quality 80]   (after seed_check.py)
+      python animation/render_header.py --skip-render   (new look for panels b and c only; keeps the pictures of panel a)
 """
 
 from __future__ import annotations
@@ -31,10 +32,9 @@ from ovito.io import import_file
 from ovito.modifiers import CommonNeighborAnalysisModifier, ComputePropertyModifier, SliceModifier
 from ovito.vis import TachyonRenderer, Viewport
 from PIL import Image, ImageDraw, ImageFont
+from seed_check import DATA, shown_run
 
-HERE = Path(__file__).resolve().parent
-DATA = HERE / "data"
-ASSETS = HERE.parent / "assets"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
 FONTS = {"": "C:/Windows/Fonts/arial.ttf", "i": "C:/Windows/Fonts/ariali.ttf",  # Arial, the usual
          "b": "C:/Windows/Fonts/arialbd.ttf"}                                 # journal-figure font
 
@@ -91,22 +91,9 @@ def cna_modifier() -> CommonNeighborAnalysisModifier:
     mod = CommonNeighborAnalysisModifier(mode=CommonNeighborAnalysisModifier.Mode.AdaptiveCutoff)
     for kind, _, color in STRUCTURES:
         mod.structures[kind].color = color
-    # a-CNA also finds bcc (at most 11 atoms in any frame of the Cu561 run); the chart counts them as "other",
-    # so color them alike
+    # a-CNA also finds a few bcc atoms; the chart counts them as "other", so color them alike
     mod.structures[CNA.BCC].color = STRUCTURES[-1][2]
     return mod
-
-
-def structure_fractions(xyz: Path) -> np.ndarray:
-    """a-CNA fractions (fcc, hcp, ico, other) for every frame of the full trajectory."""
-    pipeline = import_file(str(xyz))
-    pipeline.modifiers.append(cna_modifier())
-    fractions = []
-    for frame in range(pipeline.source.num_frames):
-        types = np.asarray(pipeline.compute(frame).particles["Structure Type"])
-        fractions.append([np.mean(types == kind) for kind, _, _ in STRUCTURES[:3]])
-    f = np.array(fractions)
-    return np.column_stack([f, 1.0 - f.sum(axis=1)])
 
 
 def render_cluster(xyz: Path, n_frames: int, extent: float, out_dir: Path) -> None:
@@ -171,7 +158,7 @@ def vertical_text(canvas: Image.Image, center, parts, fill, size: float) -> None
     canvas.paste(layer, (round(center[0] - layer.width / 2), round(center[1] - layer.height / 2)), layer)
 
 
-def compose(theme: dict, cluster_png: Path, k: int, n_anim: int, idx: np.ndarray, md: dict,
+def compose(theme: dict, cluster_png: Path, k: int, n_anim: int, idx: np.ndarray, table: np.ndarray,
             fractions: np.ndarray, n_atoms: int) -> Image.Image:
     """One animation frame, laid out like a journal figure: (a) the snapshot, (b) temperature, (c) structure.
     Layout numbers are display pixels (the README shows the card at 840 x 280)."""
@@ -212,7 +199,7 @@ def compose(theme: dict, cluster_png: Path, k: int, n_anim: int, idx: np.ndarray
                   width=C // 2)
         d.text(xy(26, y), name, font=font(10), fill=ink, anchor="ls")
 
-    t, temp_target, temp_kin = md["time_ps"], md["target_K"], md["kinetic_K"]
+    t, temp_target, temp_kin = table["time_ps"], table["target_K"], table["kinetic_K"]
     i_now = idx[k]
     x0, x1 = 352, 820
     to_x = lambda tt: x0 + (x1 - x0) * tt / t[-1]
@@ -275,7 +262,7 @@ def compose(theme: dict, cluster_png: Path, k: int, n_anim: int, idx: np.ndarray
     d.text(xy(x1, y_int - 2), bound, font=font(9), fill=muted, anchor="rb")
     rgb = [tuple(int(255 * c) for c in color) for _, _, color in STRUCTURES]
     series = [(fractions[:, 2], rgb[2], 1.0, "ico"), (fractions[:, 0], rgb[0], 1.0, "fcc"),
-              (fractions[:, 1], rgb[1], 1.0, "hcp"), (fractions[:, :3].sum(axis=1), ink, 1.5, "fcc + hcp + ico")]
+              (fractions[:, 1], rgb[1], 1.0, "hcp"), (fractions.sum(axis=1), ink, 1.5, "fcc + hcp + ico")]
     for values, color, width, _ in series:
         line = [xy(to_x(a), to_yf(b)) for a, b in zip(t[now], values[now])]
         if len(line) > 1:
@@ -294,35 +281,21 @@ def compose(theme: dict, cluster_png: Path, k: int, n_anim: int, idx: np.ndarray
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--system", default=None,
-                        help="cu147, cu561 or cu561_slowfreeze (default: the largest cu<N> run with the fast schedule)")
     parser.add_argument("--frames", type=int, default=120)
     parser.add_argument("--fps", type=float, default=12.0)
     parser.add_argument("--quality", type=int, default=80)
     parser.add_argument("--skip-render", action="store_true", help="reuse rendered cluster PNGs")
-    parser.add_argument("--csv-only", action="store_true", help="write the structure fractions and stop")
     parser.add_argument("--header", action="store_true",
-                        help="write the profile header in assets/ (default: animation/data/<system>-*.webp)")
+                        help="write the profile header in assets/ (default: animation/data/header-*.webp)")
     args = parser.parse_args()
 
-    if args.system is None:
-        found = sorted((p for p in DATA.glob("cu*_md.npz") if p.stem.count("_") == 1),
-                       key=lambda p: int(p.stem[2:].split("_")[0]))
-        args.system = found[-1].stem.replace("_md", "")
-    md = dict(np.load(DATA / f"{args.system}_md.npz"))
-    frames = kabsch_align(md["positions"].astype(np.float64))
+    path = shown_run()
+    with np.load(path) as run:
+        frames = kabsch_align(run["positions"].astype(np.float64))
     n_atoms = frames.shape[1]
-    print(f"{args.system}: {len(frames)} saved frames, {n_atoms} atoms")
-
-    full_xyz = DATA / f"{args.system}_all.xyz"
-    write_xyz(full_xyz, frames)
-    fractions = structure_fractions(full_xyz)
-    np.savetxt(DATA / f"{args.system}_cna_fractions.csv",
-               np.column_stack([md["time_ps"], md["target_K"], md["kinetic_K"], fractions]), delimiter=",",
-               fmt="%.4f", header="time_ps,target_K,kinetic_K,fcc,hcp,ico,other", comments="")
-    print("a-CNA fractions at the end:", dict(zip(("fcc", "hcp", "ico", "other"), fractions[-1].round(3))))
-    if args.csv_only:
-        return
+    table = np.genfromtxt(DATA / "header_run.csv", delimiter=",", names=True)
+    fractions = np.column_stack([table[name] for name in ("fcc", "hcp", "ico")])
+    print(f"{path.stem}: {len(frames)} saved frames, {n_atoms} atoms")
 
     n_anim = args.frames
     idx = np.linspace(0, len(frames) - 1, n_anim).round().astype(int)
@@ -331,21 +304,21 @@ def main() -> None:
     # framing: 99.5th percentile of the atoms' distance from the centre over the whole run, so a
     # single atom that wanders off in the liquid does not shrink the picture
     extent = float(np.percentile(np.linalg.norm(frames, axis=2), 99.5)) + RADIUS
-    png_dir = DATA / f"{args.system}_frames"
+    png_dir = DATA / "header_frames"
     if not args.skip_render:
-        anim_xyz = DATA / f"{args.system}_anim.xyz"
+        anim_xyz = DATA / "header_anim.xyz"
         write_xyz(anim_xyz, anim)
         render_cluster(anim_xyz, n_anim, extent, png_dir)
 
     ASSETS.mkdir(exist_ok=True)
     duration = int(round(1000 / args.fps))
     for name, theme in THEMES.items():
-        imgs = [compose(theme, png_dir / f"{k:04d}.png", k, n_anim, idx, md, fractions, n_atoms)
+        imgs = [compose(theme, png_dir / f"{k:04d}.png", k, n_anim, idx, table, fractions, n_atoms)
                 for k in range(n_anim)]
-        out = ASSETS / f"crystallization-{name}.webp" if args.header else DATA / f"{args.system}-{name}.webp"
+        out = ASSETS / f"crystallization-{name}.webp" if args.header else DATA / f"header-{name}.webp"
         imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=duration, loop=0,
                      quality=args.quality, method=6, lossless=False, allow_mixed=True)
-        imgs[n_anim // 2].save(DATA / f"preview-{args.system}-{name}.png")
+        imgs[n_anim // 2].save(DATA / f"preview-header-{name}.png")
         print(f"{out.name}: {out.stat().st_size / 1e6:.2f} MB")
 
 

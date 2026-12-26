@@ -1,6 +1,6 @@
-"""The numbers in animation/README.md against the committed data (standard library only).
+"""The numbers in animation/README.md and in the header's caption against the committed data (standard library only).
 
-Each value is recomputed from animation/data/*.csv and must appear in the README as printed there.
+Each value is recomputed from animation/data/*.csv and must appear in the text as printed there.
 """
 
 from __future__ import annotations
@@ -10,13 +10,15 @@ import statistics
 import unittest
 from pathlib import Path
 
-ANIMATION = Path(__file__).resolve().parent.parent / "animation"
-README = " ".join((ANIMATION / "README.md").read_text(encoding="utf-8").split())  # line breaks do not matter
+ROOT = Path(__file__).resolve().parent.parent
+README = " ".join((ROOT / "animation" / "README.md").read_text(encoding="utf-8").split())  # line breaks do not matter
+CAPTION = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+CRYSTALLIZED = 0.10  # as in seed_check.py
 
 
-def load(name: str) -> list[dict[str, float]]:
-    with open(ANIMATION / "data" / name, encoding="utf-8", newline="") as f:
-        return [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
+def load(name: str) -> list[dict[str, str]]:
+    with open(ROOT / "animation" / "data" / name, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
 
 
 def crystalline(row: dict[str, float]) -> float:
@@ -28,85 +30,104 @@ def mean(values) -> float:
     return sum(values) / len(values)
 
 
-def between(rows: list[dict[str, float]], start: float, end: float) -> list[dict[str, float]]:
-    return [r for r in rows if start <= r["time_ps"] <= end]
-
-
 class AnimationNumbers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.run561 = load("cu561_cna_fractions.csv")
-        cls.start = mean(map(crystalline, between(cls.run561, 0, 20)))
-        cls.end = mean(map(crystalline, between(cls.run561, 500, 530)))
+        cls.frames = [{k: float(v) for k, v in row.items()} for row in load("header_run.csv")]
+        cls.cases = {}
+        for row in load("seed_check.csv"):
+            cls.cases.setdefault((row["atoms"], row["schedule"]), []).append(row)
+        cls.slow, cls.fast, cls.small = (cls.cases[key] for key in (
+            ("561", "slow-freeze"), ("561", "fast"), ("147", "fast")))
+        cls.shown = next(row for rows in cls.cases.values() for row in rows if row["header"])
 
-    def quoted(self, text: str) -> None:
-        self.assertIn(text, README)
+    def quoted(self, text: str, where: str = README) -> None:
+        self.assertIn(text, where)
+
+    def between(self, start: float, end: float) -> list[dict[str, float]]:
+        return [r for r in self.frames if start <= r["time_ps"] <= end]
+
+    def test_the_header_shows_the_middle_run(self):
+        self.assertEqual([len(rows) for rows in self.cases.values()], [16, 16, 16])
+        self.assertIn(self.shown, self.slow)
+        ends = [float(row["crystalline"]) for row in self.slow]
+        self.assertEqual(float(self.shown["crystalline"]), statistics.median_low(ends))
+        self.quoted(f"(seed {self.shown['seed']})")
+
+    def test_header_run_is_the_run_marked_in_the_seed_table(self):
+        end, start = self.between(700, 730), mean(map(crystalline, self.between(0, 20)))
+        for kind in ("fcc", "hcp", "ico"):
+            self.assertAlmostEqual(mean(r[kind] for r in end), float(self.shown[kind]), delta=1.1e-4)
+        self.assertAlmostEqual(start, float(self.shown["start"]), delta=1.1e-4)
+        melts = next(r["target_K"] for r in self.frames if r["time_ps"] > 20 and crystalline(r) < start / 2)
+        self.assertEqual(f"{melts:.0f}", self.shown["melts_K"])
+        values, half = [crystalline(r) for r in self.frames], float(self.shown["crystalline"]) / 2
+        freezes = next(self.frames[k]["target_K"] for k in range(201, len(values) - 5)
+                       if mean(values[k - 5:k + 6]) >= half)  # frame 200 is 100 ps, the end of the 1400 K hold
+        self.assertEqual(f"{freezes:.0f}", self.shown["freezes_K"])
 
     def test_start_and_end_table(self):
-        for label, window in (("Start, 300 K (mean over 0–20 ps)", (0, 20)), ("End, 300 K (mean over 500–530 ps)", (500, 530))):
-            rows = between(self.run561, *window)
+        for label, window in (("Start, 300 K (mean over 0–20 ps)", (0, 20)), ("End, 300 K (mean over 700–730 ps)", (700, 730))):
+            rows = self.between(*window)
             fcc, hcp, ico, other = (100 * mean(r[k] for r in rows) for k in ("fcc", "hcp", "ico", "other"))
-            self.quoted(f"| {label} | {fcc:.1f} % | {hcp:.1f} % | {ico:.1f} % (1 atom) | {other:.1f} % | "
-                        f"{fcc + hcp + ico:.1f} % |")
+            self.quoted(f"| {label} | {fcc:.1f} % | {hcp:.1f} % | {ico:.1f} % | {other:.1f} % | {fcc + hcp + ico:.1f} % |")
 
-    def test_melting(self):
-        heating = between(self.run561, 20, 80)
-        half = next(r["target_K"] for r in heating if crystalline(r) < self.start / 2)
-        gone = next(r["target_K"] for r in heating if crystalline(r) < 0.01)
-        most = max(crystalline(r) for r in between(self.run561, 80, 100))
-        self.quoted(f"falls to half its start value at {half:.0f} K and below 1 % at {gone:.0f} K")
-        self.quoted(f"never exceeds {100 * most:.1f} %")
+    def test_seed_table(self):
+        for (atoms, schedule), rows in self.cases.items():
+            ends = [float(row["crystalline"]) for row in rows]
+            self.quoted(f"| Cu<sub>{atoms}</sub>, `{schedule}` | {100 * statistics.median(ends):.1f} % | "
+                        f"{100 * min(ends):.1f} % | {100 * max(ends):.1f} % | {sum(v > CRYSTALLIZED for v in ends)} |")
 
-    def test_freezing_and_hysteresis(self):
-        cooling = between(self.run561, 100, 500)
-        first = {f: next(r["target_K"] for r in cooling if crystalline(r) > f * scale)
-                 for f, scale in ((0.01, 1.0), (0.5, self.end), (0.9, self.end))}
-        self.quoted(f"passes 1 % at {first[0.01]:.0f} K, reaches half its final value at {first[0.5]:.0f} K and "
-                    f"90 % at {first[0.9]:.0f} K")
-        half_melted = next(r["target_K"] for r in between(self.run561, 20, 80) if crystalline(r) < self.start / 2)
-        self.quoted(f"about {round(half_melted - first[0.5], -1):.0f} K apart")
+    def test_temperature_table(self):
+        for label, column in (("melts", "melts_K"), ("freezes", "freezes_K")):
+            values = [float(row[column]) for row in self.slow if row[column]]
+            self.quoted(f"| {self.shown[column]} K | {statistics.median(values):.0f} K | {min(values):.0f} K | "
+                        f"{max(values):.0f} K |")
+            if label == "freezes":
+                self.assertEqual(len(values), sum(float(row["crystalline"]) > CRYSTALLIZED for row in self.slow))
+
+    def test_text_about_the_sixteen_runs(self):
+        above = [sum(float(row["crystalline"]) > CRYSTALLIZED for row in rows) for rows in (self.slow, self.fast, self.small)]
+        self.quoted(f"{above[0]} of the 16 `slow-freeze` runs end above 10 %, against {above[1]} of the 16 `fast` runs")
+        self.quoted(f"({above[2]} and {above[1]} runs)")
+        self.quoted(f"of 16 runs, {above[0]} crystallized, and this is the middle one", CAPTION)
+        share = {row["seed"]: float(row["hcp"]) / float(row["crystalline"]) for row in self.slow
+                 if float(row["crystalline"]) > CRYSTALLIZED}
+        low, high = min(share, key=share.get), max(share, key=share.get)
+        self.quoted(f"between {100 * share[low]:.0f} % (seed {low}) and {100 * share[high]:.0f} % (seed {high}) of the "
+                    f"crystalline atoms in the {above[0]} `slow-freeze` runs")
+        self.quoted(f"and {100 * share[self.shown['seed']]:.0f} % in the run shown")
+
+    def test_same_seed_with_the_other_emt(self):
+        rows = [{k: float(v) for k, v in row.items()} for row in load("fast_s07_ase_emt.csv")]
+        ase = mean(crystalline(r) for r in rows if r["time_ps"] >= 500)
+        compiled = next(float(row["crystalline"]) for row in self.fast if row["seed"] == "7")
+        self.assertGreater(ase, max(float(row["crystalline"]) for row in self.fast))
+        self.quoted(f"With ASE's EMT the run ended at {100 * ase:.1f} %, more than any of the 16 `fast` runs above; "
+                    f"with the compiled one at {100 * compiled:.1f} %")
+        # same heating as the run shown, which has the same seed: identical in the table until the cluster has melted
+        self.assertEqual([r for r in rows if r["time_ps"] <= 70], self.between(0, 70))
+
+    def test_hysteresis_and_final_hold(self):
+        melts, freezes = (statistics.median(float(row[column]) for row in self.slow if row[column])
+                          for column in ("melts_K", "freezes_K"))
+        self.quoted(f"The medians are {melts - freezes:.0f} K apart")
+        first, last = (100 * mean(map(crystalline, self.between(*window))) for window in ((700, 705), (725, 730)))
+        self.quoted(f"from {first:.1f} % in its first 5 ps to {last:.1f} % in its last 5 ps")
 
     def test_thermostat_claims(self):
-        self.quoted("within 10 K of the set point on average in every stage, and within 18 K while the cluster freezes")
-        for window in ((0, 20), (20, 80), (80, 100), (100, 500), (500, 530)):
-            self.assertLess(abs(mean(r["kinetic_K"] - r["target_K"] for r in between(self.run561, *window))), 10)
-        # freezing: 1 % to 90 % of the final crystalline fraction; running mean over 5 ps (11 frames)
-        dev = [(r["time_ps"], r["kinetic_K"] - r["target_K"]) for r in self.run561]
-        t_freeze = [r["time_ps"] for r in between(self.run561, 100, 500)
-                    if crystalline(r) > 0.01 and crystalline(r) < 0.9 * self.end]
-        running = [abs(mean(d for _, d in dev[k - 5:k + 6])) for k in range(5, len(dev) - 5)
-                   if t_freeze[0] <= dev[k][0] <= t_freeze[-1]]
-        self.assertLess(max(running), 18)
-
-    def test_other_runs(self):
-        small, slow = load("cu147_cna_fractions.csv"), load("cu561_slowfreeze_cna_fractions.csv")
-        self.quoted(f"ended with {100 * mean(map(crystalline, between(small, 500, 530))):.1f} % crystalline atoms "
-                    f"({100 * mean(map(crystalline, between(small, 0, 20))):.0f} % at the start)")
-        self.assertEqual(between(self.run561, 0, 100), between(slow, 0, 100))
-        self.assertLess(max(crystalline(r) for r in slow if r["time_ps"] >= 100 and r["target_K"] >= 600), 0.03)
-        self.quoted(f"ended at {100 * mean(map(crystalline, between(slow, 700, 730))):.1f} % at 300 K")
-
-    def test_seed_check(self):
-        with open(ANIMATION / "data" / "seed_check.csv", encoding="utf-8", newline="") as f:
-            runs = list(csv.DictReader(f))
-        ends = {}
-        for run in runs:
-            ends.setdefault((run["atoms"], run["schedule"]), []).append(float(run["crystalline"]))
-        for (atoms, schedule), values in ends.items():
-            self.assertEqual(len(values), 16)
-            self.quoted(f"| Cu<sub>{atoms}</sub>, `{schedule}` | {100 * statistics.median(values):.1f} % | "
-                        f"{100 * min(values):.1f} % | {100 * max(values):.1f} % | {sum(v > 0.1 for v in values)} |")
-        fast, slow, small = (ends[key] for key in (("561", "fast"), ("561", "slow-freeze"), ("147", "fast")))
-        above = [sum(v > 0.1 for v in values) for values in (fast, slow, small)]
-        self.quoted(f"ended at {100 * self.end:.1f} %, more than any of the 16 `fast` runs, most of which")
-        self.assertGreater(self.end, max(fast))
-        self.assertLess(above[0], 8)
-        self.quoted(f"{above[1]} of the 16 `slow-freeze` runs end above 10 %, against {above[0]} of the 16 `fast` runs")
-        self.quoted("Cu<sub>147</sub> ends above 10 % as often as Cu<sub>561</sub>")
-        self.assertEqual(above[2], above[0])
+        self.quoted("within 10 K of the set point on average in every stage, and within 22 K while the cluster freezes")
+        for window in ((0, 20), (20, 80), (80, 100), (100, 200), (200, 600), (600, 700), (700, 730)):
+            self.assertLess(abs(mean(r["kinetic_K"] - r["target_K"] for r in self.between(*window))), 10)
+        # freezing: from the first 5 ps with 1 % crystalline atoms on average to the end of the cooling
+        def running(k: int, value) -> float:
+            return mean(map(value, self.frames[k - 5:k + 6]))
+        start = next(k for k in range(201, len(self.frames) - 5) if running(k, crystalline) > 0.01)
+        end = next(k for k, r in enumerate(self.frames) if r["time_ps"] == 700)
+        self.assertLess(max(abs(running(k, lambda r: r["kinetic_K"] - r["target_K"])) for k in range(start, end + 1)), 22)
 
     def test_time_step_check(self):
-        five, two = load("timestep_check.csv")
+        five, two = ({k: float(v) for k, v in row.items()} for row in load("timestep_check.csv"))
         self.quoted(f"drifts {five['drift_meV_per_atom_ps']:+.3f} meV/atom/ps and scatters "
                     f"{five['rms_meV_per_atom']:.2f} meV/atom around its trend at 5 fs, against "
                     f"−{abs(two['drift_meV_per_atom_ps']):.4f} and {two['rms_meV_per_atom']:.3f} at 2 fs")

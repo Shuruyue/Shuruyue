@@ -5,109 +5,116 @@ melted and then cooled until it crystallizes again.
 
 | Step | Script | Output |
 |---|---|---|
-| 1. Simulate | `crystallization_md.py --shells 6` | `data/cu561_md.npz` (positions, time, temperatures; not committed, 6 MB) |
-| 2. Analyse and render | `render_header.py --system cu561 --header` | `data/cu561_cna_fractions.csv`, `../assets/crystallization-{light,dark}.webp` (without `--header`: `data/cu561-{light,dark}.webp`, not committed) |
-| Time-step check | `timestep_check.py` | `data/timestep_check.csv` (constant-energy runs from the 1400 K liquid of step 1) |
-| Seed check | `seed_check.py` | `data/seed_check.csv` (the same runs with 16 seeds each: how much of the outcome is chance) |
+| 1. Simulate | `crystallization_md.py` | `data/runs/*.npz`: 48 runs, 16 seeds for each of three cases (positions, time, temperatures, settings; not committed, 246 MB) |
+| 2. Analyse | `seed_check.py` | `data/seed_check.csv` (one row per run) and `data/header_run.csv` (every frame of the run shown) |
+| 3. Render | `render_header.py --header` | `../assets/crystallization-{light,dark}.webp` (without `--header`: `data/header-{light,dark}.webp`, not committed) |
+| Time-step check | `timestep_check.py` | `data/timestep_check.csv` (constant-energy runs from the 1400 K liquid of the run shown) |
+
+A run is saved as soon as it ends, so an interrupted set continues where it stopped, and a new look for the
+header needs step 3 only.
 
 ## Simulation
 
 | Setting | Value |
 |---|---|
 | System | Cu<sub>561</sub>, started as a Mackay icosahedron (`ase.cluster.Icosahedron`, 6 shells), in vacuum |
-| Potential | effective medium theory, EMT (Jacobsen, Stoltze & Nørskov 1996), as shipped with ASE |
+| Potential | effective medium theory, EMT (Jacobsen, Stoltze & Nørskov 1996), as shipped with ASE, but compiled with numba (`fast_emt.py`): equal to round-off, which is checked before the runs, and about 40 times faster per time step |
 | Thermostat | Langevin, friction 0.02 fs<sup>-1</sup>, centre of mass fixed with `FixCom` |
-| Time step | 5 fs; a frame is saved every 100 steps (0.5 ps). Checked with 2-ps constant-energy runs of the 1400 K liquid from the same start (`timestep_check.py`, `data/timestep_check.csv`): the total energy drifts +0.003 meV/atom/ps and scatters 0.04 meV/atom around its trend at 5 fs, against −0.0004 and 0.007 at 2 fs; negligible next to the energy the thermostat exchanges |
-| Schedule (`--schedule fast`, used for the header) | 300 K for 20 ps → heat to 1400 K over 60 ps (18 K/ps) → hold 20 ps → cool to 300 K over 400 ps (2.75 K/ps) → hold 30 ps |
-| Alternative (`--schedule slow-freeze`) | same heating; cool at 4 K/ps to 1000 K, 1 K/ps to 600 K, 3 K/ps to 300 K; writes `data/cu561_slowfreeze_md.npz` (result below) |
-| Seed | 7 (velocities and Langevin noise) |
+| Time step | 5 fs; a frame is saved every 100 steps (0.5 ps). Checked with 2-ps constant-energy runs of the 1400 K liquid from the same start (`timestep_check.py`, `data/timestep_check.csv`): the total energy drifts +0.003 meV/atom/ps and scatters 0.04 meV/atom around its trend at 5 fs, against −0.0010 and 0.007 at 2 fs; negligible next to the energy the thermostat exchanges |
+| Schedule of the header (`slow-freeze`) | 300 K for 20 ps → heat to 1400 K over 60 ps (18 K/ps) → hold 20 ps → cool at 4 K/ps to 1000 K, at 1 K/ps to 600 K and at 3 K/ps to 300 K → hold 30 ps |
+| For comparison (`fast`) | the same up to 100 ps, then cool at 2.75 K/ps to 300 K and hold 30 ps; also with Cu<sub>147</sub> |
+| Seeds | 1 to 16 for every case (velocities and Langevin noise) |
 
 ## Analysis and rendering
 
 - Structure: adaptive common neighbor analysis (a-CNA) in OVITO, on the whole cluster, every saved frame.
-  Colors: fcc green, hcp red, icosahedral yellow, other grey. bcc, which a-CNA assigns to at most 11 atoms
-  in any frame (1 on average), is counted and colored as other.
+  Colors: fcc green, hcp red, icosahedral yellow, other grey. bcc, which a-CNA assigns to at most 15 atoms
+  in any frame of the run shown (1.5 on average), is counted and colored as other.
 - Picture: each frame is centred and its rigid rotation relative to the previous frame removed (Kabsch);
   the cluster is then turned once around the vertical axis per loop, cut in half facing the camera so the
   inside shows, and ray traced with OVITO's Tachyon renderer (ambient occlusion).
 - The picture is panel a of a figure laid out like a journal figure (panel letters, axis titles with italic
-  symbols and units in brackets, outward ticks, no grid, Arial). Panels b and c are drawn from the same
-  files, up to the current frame: (b) the thermostat set point (blue, read out as T<sub>set</sub>) and the
-  cluster's instantaneous kinetic temperature (grey); (c) the fcc, hcp and icosahedral fractions and their
-  sum, under a dashed line at the interior-atom fraction (55 %), about the most that can be crystalline.
+  symbols and units in brackets, outward ticks, no grid, Arial). Panels b and c are drawn from
+  `data/header_run.csv`, up to the current frame: (b) the thermostat set point (blue, read out as
+  T<sub>set</sub>) and the cluster's instantaneous kinetic temperature (grey); (c) the fcc, hcp and
+  icosahedral fractions and their sum, under a dashed line at the interior-atom fraction (55 %), about the
+  most that can be crystalline.
 - Output: 120 frames at 12 frames/s, 1680 × 560 pixels shown at 840 × 280. Twice the display size keeps it
   sharp on high-density screens, and lossy WebP (quality 80) stores colour at half resolution, which then
   still matches a standard screen's pixels. The chart is drawn at twice that again and scaled down.
 
 ## Results
 
-Run shown: `--shells 6 --schedule fast`. Fractions and temperatures come from `data/cu561_cna_fractions.csv`
-(time, set point, kinetic temperature, fractions), and `tests/test_animation_numbers.py` recomputes them from
-the committed CSV files; what is said about single atoms comes from the trajectory, which is not committed.
-"Crystalline" means fcc + hcp + icosahedral. Temperatures are set points: averaged over 5 ps, the kinetic
-temperature stays within 10 K of the set point on average in every stage, and within 18 K while the cluster
-freezes, so the thermostat absorbs the latent heat as it is released.
+"Crystalline" means fcc + hcp + icosahedral, and the end of a run is the mean over its final 30 ps at 300 K.
+`tests/test_animation_numbers.py` recomputes the fractions and temperatures from the committed CSV files; what is
+said about single atoms comes from the trajectories, which are not committed.
+
+### How much is chance
+
+Freezing starts with a random event (nucleation), so one schedule ends differently with every seed:
+
+| Crystalline fraction at the end, 16 seeds | median | lowest | highest | runs above 10 % |
+|---|---|---|---|---|
+| Cu<sub>561</sub>, `slow-freeze` | 37.6 % | 7.9 % | 50.7 % | 15 |
+| Cu<sub>561</sub>, `fast` | 5.5 % | 1.3 % | 30.6 % | 7 |
+| Cu<sub>147</sub>, `fast` | 1.5 % | 0.1 % | 24.8 % | 6 |
+
+- **The header shows the middle run** (seed 7): the 16 `slow-freeze` runs sorted by their crystalline fraction at
+  the end, the lower of the two in the middle. It is a typical run by construction, not one picked for its looks.
+- **Slower cooling helps.** 15 of the 16 `slow-freeze` runs end above 10 %, against 7 of the 16 `fast` runs.
+- **Size matters less here.** Cu<sub>147</sub> ends above 10 % about as often as Cu<sub>561</sub> with the same
+  schedule (6 and 7 runs). The header shows the larger cluster because more of it is interior, where a-CNA can
+  recognise a crystal: 309 of 561 atoms (55 %), against 55 of 147 (37 %).
+- **What forms is chance, too.** hcp atoms, which in an fcc metal mark twin boundaries and stacking faults, are
+  between 3 % (seed 16) and 84 % (seed 14) of the crystalline atoms in the 15 `slow-freeze` runs that end above
+  10 %, and 73 % in the run shown, which is heavily twinned or faulted.
+- **Even the last digit matters.** The `fast` run with seed 7 was also run with ASE's own EMT, which differs from
+  the compiled one by round-off only (`data/fast_s07_ase_emt.csv`, the header until December 2026). The positions of
+  the two are the same to every stored digit up to 70 ps and more than 1 Å apart at 81 ps, just after the melting.
+  With ASE's EMT the run ended at 36.2 %, more than any of the 16 `fast` runs above; with the compiled one at 1.8 %.
+
+### The run shown
 
 | a-CNA fraction | fcc | hcp | icosahedral | other | crystalline |
 |---|---|---|---|---|---|
-| Start, 300 K (mean over 0–20 ps) | 14.3 % | 32.1 % | 0.2 % (1 atom) | 53.5 % | 46.5 % |
-| End, 300 K (mean over 500–530 ps) | 12.5 % | 23.5 % | 0.2 % (1 atom) | 63.8 % | 36.2 % |
+| Start, 300 K (mean over 0–20 ps) | 14.3 % | 32.1 % | 0.2 % | 53.5 % | 46.5 % |
+| End, 300 K (mean over 700–730 ps) | 9.8 % | 26.7 % | 0.3 % | 63.2 % | 36.8 % |
 
 Only interior atoms can count as crystalline, because a-CNA needs a full shell of neighbours. In the perfect
 starting icosahedron the 300 "other" atoms are the 252 surface atoms plus the 48 interior atoms on its six
 five-fold axes (four on each side of the centre), so its 309 interior atoms (55 %) are about the most that
 can be crystalline.
 
-- **Melting** (heating at 18 K/ps). The crystalline fraction falls to half its start value at 997 K and below
-  1 % at 1262 K. During the hold at 1400 K it never exceeds 0.2 %.
-- **Freezing** (cooling at 2.75 K/ps). It passes 1 % at 750 K, reaches half its final value at 605 K and
-  90 % at 428 K.
-- **Hysteresis.** The half-way points of melting and freezing are about 390 K apart: on cooling, the liquid
-  stays liquid far below the temperature at which the crystal melted on heating. The gap depends on both
-  rates; the equilibrium melting point of this cluster lies in between and was not computed.
-- **Final structure.** Crystalline again, but not the starting icosahedron. hcp atoms, which in an fcc metal
-  mark twin boundaries and stacking faults, still make up two thirds of the crystalline atoms, so the fcc
-  regions are heavily twinned or faulted. In all 61 frames of the final hold the atom at the centre is
-  "other", and the one icosahedral atom sits 7.9–8.2 Å from the centre of a cluster about 12.7 Å in radius
-  (in 2 frames a second one appears, 9–10 Å out). In the starting icosahedron that atom is the central one.
-- **Why Cu<sub>561</sub>.** A test with Cu<sub>147</sub> and the same schedule ended with 0.6 % crystalline
-  atoms (21 % at the start), a disordered cluster (`data/cu147_cna_fractions.csv`), so the larger cluster was
-  used. That was one run: over 16 seeds Cu<sub>147</sub> ends above 10 % as often as Cu<sub>561</sub> (below),
-  although more of it is surface (92 of its 147 atoms, against 252 of 561 here).
-- **The slower schedule.** The `slow-freeze` run (`data/cu561_slowfreeze_cna_fractions.csv`)
-  is identical to the one shown, bit for bit, up to 100 ps; five picoseconds after the schedules split,
-  some atoms already differ by more than an interatomic distance. Cooled at 1 K/ps from 1000 to 600 K, it
-  stayed liquid: small crystalline patches came and went, the crystalline fraction stayed below 3 % down to
-  600 K, and it ended at 4.2 % at 300 K, a disordered cluster. That run was an exception (below).
-
-### How much is chance
-
-Nucleation is a random event, so `seed_check.py` repeats the three runs with seeds 1 to 16. It uses ASE's EMT
-compiled with numba (`fast_emt.py`), about 50 times faster and equal to round-off, which the script checks first.
-
-| Crystalline fraction at the end, 16 seeds | median | lowest | highest | runs above 10 % |
+| Set point at which the cluster | run shown | median | lowest | highest |
 |---|---|---|---|---|
-| Cu<sub>561</sub>, `fast` | 7.2 % | 0.7 % | 22.4 % | 6 |
-| Cu<sub>561</sub>, `slow-freeze` | 33.4 % | 1.0 % | 49.5 % | 14 |
-| Cu<sub>147</sub>, `fast` | 7.0 % | 0.2 % | 31.1 % | 6 |
+| melts: its crystalline fraction falls below half the start value (16 runs) | 997 K | 960 K | 914 K | 1006 K |
+| freezes: the fraction, averaged over 5 ps, reaches half its final value (the 15 runs above 10 %) | 522 K | 530 K | 422 K | 637 K |
 
-- **The run in the header is a lucky one.** It ended at 36.2 %, more than any of the 16 `fast` runs, most of
-  which stayed largely disordered.
-- **Slower cooling helps.** 14 of the 16 `slow-freeze` runs end above 10 %, against 6 of the 16 `fast` runs: the
-  opposite of what the single run above suggests.
+- **Hysteresis.** The medians are 430 K apart: on cooling, the liquid stays liquid far below the temperature at
+  which the crystal melted on heating. The gap depends on both rates; the equilibrium melting point of this
+  cluster lies in between and was not computed.
+- **Not settled at the end.** The crystalline fraction still rises during the final hold, from 33.1 % in its first
+  5 ps to 38.9 % in its last 5 ps: the run stops while atoms are still finding their places.
+- **Not the starting icosahedron.** The atom at the centre is fcc in every frame of the final hold, and the few
+  icosahedral atoms (none to three) sit 5.2–9.0 Å from the centre of a cluster about 12.7 Å in radius. In the
+  starting icosahedron the only one is the central atom.
+- **Temperatures are set points.** Averaged over 5 ps, the kinetic temperature stays within 10 K of the set point
+  on average in every stage, and within 22 K while the cluster freezes, so the thermostat absorbs the latent heat
+  as it is released.
 
 ## Differences from standard practice
 
-- **Cooling rate.** 2.75 × 10<sup>12</sup> K/s, typical of MD: roughly a million times faster than melt
-  spinning (about 10<sup>6</sup> K/s). Only ultrafast quenching of nanoscale volumes comes close, up to about
-  10<sup>14</sup> K/s (Zhong et al., *Nature* 512, 177, 2014). Fast cooling traps defects and whichever
-  structure nucleates first, so the final structure is one possible outcome, not necessarily the
+- **Cooling rate.** The cluster freezes while it is cooled at 1 to 3 × 10<sup>12</sup> K/s, typical of MD: roughly a
+  million times faster than melt spinning (about 10<sup>6</sup> K/s). Only ultrafast quenching of nanoscale volumes
+  comes close, up to about 10<sup>14</sup> K/s (Zhong et al., *Nature* 512, 177, 2014). Fast cooling traps defects
+  and whichever structure nucleates first, so the final structure is one possible outcome, not necessarily the
   lowest-energy one.
 - **Thermostat coupling.** Friction 0.02 fs<sup>-1</sup> (velocity relaxation time 50 fs) holds the
   temperature close to the set point but also damps the atoms' motion, which slows diffusion and probably
   crystallization. The freezing temperatures above hold for this coupling only.
-- **One trajectory.** The header, the melting and freezing temperatures and the hysteresis come from a single run
-  with one seed, so they have no error bars. The seed check covers the final structure only, for two schedules.
+- **Sixteen runs per case.** Enough to tell the two schedules apart, not enough for a precise median: an earlier set
+  of 16 `slow-freeze` runs on another machine (`data/seed_check.csv` at commit 978ba0c) had a median of 33.4 %, with
+  14 runs above 10 %.
 - **Potential.** EMT is a fast, approximate many-body potential; its melting point and surface energies differ
   from experiment and from density functional theory.
 - **Surface atoms.** a-CNA labels atoms by their full neighbour shell, so surface atoms are "other" even in a
@@ -119,18 +126,14 @@ compiled with numba (`fast_emt.py`), about 50 times faster and equal to round-of
 
 ```bash
 pip install -r requirements.txt
-python animation/crystallization_md.py --shells 6           # about 3 h on one desktop, one core
-python animation/render_header.py --system cu561 --header   # about 20 min; uses all cores
-python animation/timestep_check.py                          # NVE time-step check, a few minutes
-python animation/render_header.py --system cu147 --csv-only # fractions only, for the Cu147 test
-python animation/crystallization_md.py --shells 6 --schedule slow-freeze   # about 4 h
-python animation/render_header.py --system cu561_slowfreeze --csv-only
-python animation/seed_check.py                              # 48 runs, about 35 min on four cores
+python animation/crystallization_md.py --jobs 6    # 48 runs, about 15 min on a 10-core desktop
+python animation/seed_check.py --jobs 6            # about 1 min
+python animation/render_header.py --header         # about 7 min; uses all cores
+python animation/timestep_check.py                 # a few seconds
 ```
 
-The same seed gives the same trajectory only until differences in the last digit between machines have grown: a
-rebuild of the Cu<sub>147</sub> run on another machine matched the committed data to four decimals up to 71.5 ps,
-late in the heating, and then went its own way. A rebuilt header is therefore another sample, not a copy of this one.
+On another machine the runs part from these ones once the cluster has melted, as in the example above, so the middle
+run may have another seed. It is still the middle one of its set.
 
 `render_header.py` uses Arial (regular, italic and bold) from the Windows fonts folder; change `FONTS` on other
 systems.

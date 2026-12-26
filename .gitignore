@@ -3,6 +3,7 @@ __pycache__/
 *.log
 
 # large or intermediate animation files (rebuilt by the scripts in animation/)
+animation/data/runs/
 animation/data/*.xyz
 animation/data/*.npz
 animation/data/*_frames/
