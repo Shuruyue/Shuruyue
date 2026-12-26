@@ -3,14 +3,15 @@
 a-CNA compares the neighbours of an atom with a perfect arrangement, so the vibrations of a hot crystal hide part of it: at
 1000 K a-CNA finds less than half of a crystal that is still intact. The vibrations are therefore removed before the
 crystalline atoms (fcc + hcp + icosahedral) are counted, in two independent ways:
-- relaxed: the frame is taken to the nearest energy minimum (FIRE, same potential). This can also complete a crystal that
-  has begun to grow, so on cooling it is rather early;
-- averaged: the positions are averaged over 1 ps (three saved frames, without their rigid rotation). This leaves part of
-  the vibrations, so on heating it is rather early, too.
+- relaxed: the atoms move downhill in energy (FIRE, same potential) until no force exceeds F_MAX. This is the count for
+  melting. On cooling it is early, because relaxing completes a crystal that has only begun to grow, and the more so the
+  smaller F_MAX is;
+- averaged: the positions are averaged over 1 ps (three saved frames, without their rigid rotation). This is the count for
+  freezing. On heating it is early, because the averages still contain part of the vibrations.
 
-With either count, the cluster melts at the set point at which the count first falls below half its value at the start. It
-freezes at the set point at which the 5 ps running mean of the count first reaches half its mean over the final hold; only
-runs that end above 10 % crystalline (seed_check.csv) are said to freeze.
+The cluster melts at the set point at which the count first falls below half its value at the start. It freezes at the set
+point at which the 5 ps running mean of the count first reaches half its mean over the final hold; only runs that end above
+10 % crystalline (seed_check.csv) are said to freeze.
 
 Output: animation/data/melting_freezing.csv, the crystalline atoms (of 561) against time, two columns per run: every saved
 frame up to 100 ps, while the set point rises by 9 K per frame, then one frame per ps. The counts of a run are kept in
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import statistics
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_context
@@ -32,7 +34,7 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms
 from ase.optimize import FIRE
-from crystallization_md import SCHEDULES, SEEDS, run_path
+from crystallization_md import SCHEDULES, SEEDS, is_done, run_path
 from fast_emt import FastEMT
 from seed_check import (
     CRYSTALLINE,
@@ -44,7 +46,7 @@ from seed_check import (
     write_csv,
 )
 
-F_MAX = 0.05           # eV/Angstrom, largest force on an atom of a relaxed frame
+F_MAX = 0.05           # eV/Angstrom
 AVERAGED_FRAMES = 3    # 1 ps
 MELT_PS = 100.0        # heating and hot hold: every saved frame; then every second one
 CRYSTALLIZED = 0.10
@@ -99,12 +101,14 @@ def count(seed: int) -> int:
 
 
 def set_points(t: np.ndarray, target: np.ndarray, atoms: np.ndarray, ends: np.ndarray) -> tuple[float, float]:
-    """Melting and freezing set point of one run; ends = end times of the schedule's segments."""
-    melts = target[(t > ends[0]) & (t <= ends[2]) & (atoms < atoms[0] / 2)][0]
+    """Melting and freezing set point of one run (nan: does not happen); ends = end times of the schedule's segments."""
+    melted = (t > ends[0]) & (t <= ends[2]) & (atoms < atoms[0] / 2)
     cooling = t > ends[2]                                          # one frame per ps from here on
     smooth = np.convolve(atoms[cooling], np.ones(5) / 5, mode="same")
-    reached = (smooth >= atoms[t >= ends[-2]].mean() / 2) & (t[cooling] <= ends[-2])
-    return float(melts), float(target[cooling][reached][0])
+    frozen = np.zeros(len(t), dtype=bool)
+    if melted.any():
+        frozen[cooling] = (smooth >= atoms[t >= ends[-2]].mean() / 2) & (t[cooling] <= ends[-2])
+    return tuple(float(target[reached][0]) if reached.any() else math.nan for reached in (melted, frozen))
 
 
 def main() -> None:
@@ -113,6 +117,9 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="repeat counts that are already saved")
     args = parser.parse_args()
 
+    missing = [run_path(*HEADER_CASE, seed).name for seed in SEEDS if not is_done(*HEADER_CASE, seed)]
+    if missing:
+        parser.exit(1, f"run crystallization_md.py and seed_check.py first; {len(missing)} runs are missing, e.g. {missing[0]}\n")
     todo = [seed for seed in SEEDS if args.force or not is_counted(seed)]
     print(f"{len(SEEDS)} runs, {len(SEEDS) - len(todo)} already counted", flush=True)
     with ProcessPoolExecutor(args.jobs, mp_context=get_context("spawn")) as pool:  # OVITO crashes in a forked process
@@ -133,8 +140,8 @@ def main() -> None:
     for way in ("relaxed", "averaged"):
         points = {seed: set_points(t, target, saved[seed][way], ends) for seed in SEEDS}
         for k, (verb, seeds) in enumerate((("melts", SEEDS), ("freezes", [s for s in SEEDS if str(s) in frozen]))):
-            values = [points[seed][k] for seed in seeds]
-            print(f"{way}: {verb} at {statistics.median(values):.0f} K (median of {len(values)} runs), "
+            values = [points[seed][k] for seed in seeds if not math.isnan(points[seed][k])]
+            print(f"{way}: {verb} at {statistics.median(values):.0f} K (median of {len(values)} of {len(seeds)} runs), "
                   f"{min(values):.0f} to {max(values):.0f} K; run shown {points[int(shown_run().stem[-2:])][k]:.0f} K")
 
 

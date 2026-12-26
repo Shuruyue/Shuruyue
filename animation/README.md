@@ -8,7 +8,7 @@ melted and then cooled until it crystallizes again.
 | 1. Simulate | `crystallization_md.py` | `data/runs/*.npz`: 48 runs, 16 seeds for each of three cases (positions, time, temperatures, settings; not committed, 246 MB) |
 | 2. Analyze | `seed_check.py` | `data/seed_check.csv` (how every run ends) and `data/header_run.csv` (every frame of the run shown) |
 | 3. Melting and freezing | `melting_freezing.py` | `data/melting_freezing.csv` (crystalline atoms against time, vibrations removed, 16 runs) |
-| 4. Render | `render_header.py --header` | `../assets/crystallization-{light,dark}.webp` (without `--header`: `data/header-{light,dark}.webp`, not committed) |
+| 4. Render | `render_header.py --header` | `../assets/crystallization-{light,dark}.webp` and `data/header_render.json`, their hashes and the table's (without `--header`: `data/header-{light,dark}.webp`, not committed) |
 | Checks | `timestep_check.py`, `potential_check.py` | `data/timestep_check.csv` (constant-energy runs), `data/potential_check.csv` (fcc against hcp, stacking fault) |
 
 A run is saved as soon as it ends, so an interrupted set continues where it stopped, and a new look for the
@@ -34,8 +34,8 @@ header needs step 4 only.
   colored as other.
 - Vibrations hide part of a hot crystal from a-CNA. At 60 ps (set point 1033 K) panel c is down to 22 %,
   although the cluster still is the intact starting crystal (47 %). The melting and freezing temperatures below
-  therefore come from counts without vibrations (`melting_freezing.py`): every frame is relaxed to the nearest
-  energy minimum or, as a cross-check, the positions are averaged over 1 ps.
+  therefore come from counts without vibrations (`melting_freezing.py`): on heating, the atoms are relaxed until no
+  force exceeds 0.05 eV/Å; on cooling, their positions are averaged over 1 ps.
 - Picture: each frame is centered and its rigid rotation relative to the previous frame removed (Kabsch);
   the cluster is then turned once around the vertical axis per loop, cut in half facing the camera so the
   inside shows, and ray traced with OVITO's Tachyon renderer (ambient occlusion).
@@ -65,7 +65,7 @@ Freezing starts with a random event (nucleation), so one schedule ends different
 | Cu<sub>147</sub>, `fast` | 1.5 % | 0.1 % | 24.8 % | 6 |
 
 - **The header shows the middle run** (seed 7): the 16 `slow-freeze` runs sorted by their crystalline fraction at
-  the end, the lower of the two in the middle. It is the middle in this number only; its share of hcp, for example, is
+  the end, the lower of the two in the middle. It is the middle in this number, not in every one: its share of hcp is
   the third highest of the 15 runs that end above 10 %.
 - **The schedule is the favorable one,** chosen because most of its runs crystallize. The middle `fast` run ends at 5 %.
 - **Slower cooling helps,** wherever the line is drawn: 15 of the 16 `slow-freeze` runs end above 10 %, against 7 of
@@ -97,14 +97,15 @@ can be crystalline.
 | Set point at which the cluster | run shown | median | lowest | highest |
 |---|---|---|---|---|
 | melts: half of the crystalline atoms are gone (16 runs) | 1299 K | 1299 K | 1235 K | 1363 K |
-| freezes: half of their final number is there (the 15 runs above 10 %) | 620 K | 620 K | 444 K | 659 K |
+| freezes: half of their final number is there (the 15 runs above 10 %) | 612 K | 601 K | 426 K | 646 K |
 
-These are counts in the relaxed frames, on cooling as a 5 ps running mean. With averaged positions the medians are
-1198 K and 601 K: relaxing can complete a crystal that has begun to grow, and averaging leaves part of the vibrations.
+Melting is counted with relaxed atoms, freezing with averaged positions (5 ps running mean of the count). The other way
+round, both come early: averages still contain part of the vibrations (melting at 1198 K, median), and relaxing completes
+a crystal that has only begun to grow (freezing at 620 K).
 
-- **Hysteresis.** The medians are 679 K apart (597 K with averaged positions): the crystal survives far above the
-  temperature at which the liquid freezes again. The gap depends on both rates; the equilibrium melting point of this
-  cluster lies in between and was not computed.
+- **Hysteresis.** The medians are 698 K apart: the crystal survives far above the temperature at which the liquid
+  freezes again. The gap depends on both rates; the equilibrium melting point of this cluster lies in between and was
+  not computed.
 - **Not settled at the end.** The crystalline fraction still rises during the final hold, from 33.1 % in its first
   5 ps to 38.9 % in its last 5 ps: the run stops while atoms are still finding their places.
 - **Not the starting icosahedron again.** The atom in the middle of the cluster is fcc in every frame of the final

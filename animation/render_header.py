@@ -13,7 +13,8 @@ Nothing is computed here but the picture: panels b and c are drawn from data/hea
 of the run that seed_check.py marked for the header.
 
 Output: animation/data/header-{light,dark}.webp, or with --header the published profile header
-assets/crystallization-{light,dark}.webp, so a test render never replaces the header by accident.
+assets/crystallization-{light,dark}.webp, so a test render never replaces the header by accident. --header also writes
+animation/data/header_render.json with the hashes of the table and the two pictures; the tests compare them.
 
 Run:  python animation/render_header.py --header [--frames 120] [--fps 12] [--quality 80]   (after seed_check.py)
       python animation/render_header.py --skip-render   (new look for panels b and c only; keeps the pictures of panel a,
@@ -23,6 +24,7 @@ Run:  python animation/render_header.py --header [--frames 120] [--fps 12] [--qu
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -321,6 +323,10 @@ def main() -> None:
         part.replace(out)
         imgs[n_anim // 2].save(DATA / f"preview-header-{name}.png")
         print(f"{out.name}: {out.stat().st_size / 1e6:.2f} MB")
+    if args.header:
+        files = [DATA / "header_run.csv", *(ASSETS / f"crystallization-{name}.webp" for name in THEMES)]
+        shown["sha256"] = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
+        (DATA / "header_render.json").write_text(json.dumps(shown, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

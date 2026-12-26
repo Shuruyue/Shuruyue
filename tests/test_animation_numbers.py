@@ -1,13 +1,15 @@
 """The numbers in animation/README.md and in the header's caption against the committed data (standard library only).
 
 Each value is recomputed from animation/data/*.csv and must appear in the text as printed there. The settings are read from
-animation/crystallization_md.py.
+the scripts.
 """
 
 from __future__ import annotations
 
 import ast
 import csv
+import hashlib
+import json
 import statistics
 import unittest
 from pathlib import Path
@@ -27,10 +29,10 @@ def numbers(name: str) -> list[dict[str, float]]:
     return [{key: float(value) for key, value in row.items()} for row in load(name)]
 
 
-def settings() -> dict:
-    """The constants of crystallization_md.py, read without importing it (that needs ASE)."""
+def settings(script: str) -> dict:
+    """The constants of a script, read without importing it (that needs ASE)."""
     found = {}
-    for node in ast.parse((ROOT / "animation" / "crystallization_md.py").read_text(encoding="utf-8")).body:
+    for node in ast.parse((ROOT / "animation" / script).read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign):
             try:
                 found[node.targets[0].id] = ast.literal_eval(node.value)
@@ -96,12 +98,8 @@ class AnimationNumbers(unittest.TestCase):
     def between(self, start: float, end: float) -> list[dict]:
         return [r for r in self.frames if start <= r["time_ps"] <= end]
 
-    def medians(self, way: str) -> tuple[float, float]:
-        points = self.points[way]
-        return statistics.median(p[0] for p in points.values()), statistics.median(points[seed][1] for seed in self.frozen)
-
     def test_settings(self):
-        code = settings()
+        code = settings("crystallization_md.py")
         slow, fast = code["SCHEDULES"]["slow-freeze"], code["SCHEDULES"]["fast"]
         def rate(schedule: list, k: int) -> float:
             return abs(schedule[k][1] - schedule[k - 1][1]) / schedule[k][0]
@@ -119,7 +117,7 @@ class AnimationNumbers(unittest.TestCase):
         self.quoted(f"Friction {code['FRICTION_PER_FS']:g} fs<sup>-1</sup> (velocity relaxation time {1 / code['FRICTION_PER_FS']:.0f} fs)")
         # the rates at which the runs freeze: 1 K/ps is 10^12 K/s
         ends = {(slow[k - 1][1], slow[k][1]): rate(slow, k) for k in (3, 4, 5)}
-        rates = {r for (high, low), r in ends.items() for seed in self.frozen if low < self.points["relaxed"][seed][1] <= high}
+        rates = {r for (high, low), r in ends.items() for seed in self.frozen if low < self.points["averaged"][seed][1] <= high}
         self.quoted(f"while it is cooled at {min(rates):g} to {max(rates):g} × 10<sup>12</sup> K/s")
 
     def test_picture_files(self):
@@ -128,6 +126,12 @@ class AnimationNumbers(unittest.TestCase):
             self.quoted(f"{frames} frames at {frames / seconds:.0f} frames/s, {width} × {height} pixels shown at "
                         f"{width // 2} × {height // 2}")
         self.quoted(f'width="{width // 2}"', CAPTION)
+        # written by render_header.py --header: the pictures were drawn from the committed table
+        record = json.loads((ROOT / "animation" / "data" / "header_render.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["run"], f"cu{self.shown['atoms']}_{self.shown['schedule']}_s{int(self.shown['seed']):02d}")
+        for name, digest in record["sha256"].items():
+            folder = ROOT / "assets" if name.endswith(".webp") else ROOT / "animation" / "data"
+            self.assertEqual(hashlib.sha256((folder / name).read_bytes()).hexdigest(), digest, name)
 
     def test_interior_atoms(self):
         def atoms(shells: int) -> int:  # of a Mackay icosahedron, counted as in ASE: one shell is one atom
@@ -193,19 +197,21 @@ class AnimationNumbers(unittest.TestCase):
         rank = sorted(share.values(), reverse=True).index(share[self.shown["seed"]])
         self.quoted(f"is the {('highest', 'second highest', 'third highest')[rank]} of the {len(share)} runs that end above 10 %")
 
-    def test_temperature_table(self):
-        relaxed = self.points["relaxed"]
-        for label, column, seeds in (("melts: half of the crystalline atoms are gone (16 runs)", 0, list(relaxed)),
-                                     (f"freezes: half of their final number is there (the {len(self.frozen)} runs above 10 %)",
-                                      1, self.frozen)):
-            values = [relaxed[seed][column] for seed in seeds]
-            self.quoted(f"| {label} | {relaxed[self.shown['seed']][column]:.0f} K | {statistics.median(values):.0f} K | "
-                        f"{min(values):.0f} K | {max(values):.0f} K |")
-
-    def test_hysteresis(self):
-        (melts, freezes), (melts_averaged, freezes_averaged) = self.medians("relaxed"), self.medians("averaged")
-        self.quoted(f"With averaged positions the medians are {melts_averaged:.0f} K and {freezes_averaged:.0f} K")
-        self.quoted(f"The medians are {melts - freezes:.0f} K apart ({melts_averaged - freezes_averaged:.0f} K with averaged positions)")
+    def test_melting_and_freezing(self):
+        melts, freezes = ({way: {seed: points[seed][k] for seed in seeds} for way, points in self.points.items()}
+                          for k, seeds in ((0, [row["seed"] for row in self.slow]), (1, self.frozen)))
+        for label, values in ((f"melts: half of the crystalline atoms are gone ({len(self.slow)} runs)", melts["relaxed"]),
+                              (f"freezes: half of their final number is there (the {len(self.frozen)} runs above 10 %)",
+                               freezes["averaged"])):
+            self.quoted(f"| {label} | {values[self.shown['seed']]:.0f} K | {statistics.median(values.values()):.0f} K | "
+                        f"{min(values.values()):.0f} K | {max(values.values()):.0f} K |")
+        median = {name: statistics.median(values.values()) for name, values in (
+            ("melts", melts["relaxed"]), ("freezes", freezes["averaged"]),
+            ("melts, other count", melts["averaged"]), ("freezes, other count", freezes["relaxed"]))}
+        self.quoted(f"The medians are {median['melts'] - median['freezes']:.0f} K apart")
+        self.quoted(f"(melting at {median['melts, other count']:.0f} K, median)")
+        self.quoted(f"(freezing at {median['freezes, other count']:.0f} K)")
+        self.quoted(f"until no force exceeds {settings('melting_freezing.py')['F_MAX']} eV/Å")
 
     def test_vibrations_hide_part_of_a_hot_crystal(self):
         now = next(r for r in self.frames if r["time_ps"] == 60)
