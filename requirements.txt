@@ -1,5 +1,5 @@
 # For rebuilding the header animation (animation/) and the quote card (cards/quote_card.py, Pillow only).
-# The stats card and the tests need the standard library only; numba is for animation/seed_check.py.
+# The stats card and the tests need the standard library only; numba compiles the potential (animation/fast_emt.py).
 ase==3.29.0
 numba==0.68.1
 numpy==2.5.4

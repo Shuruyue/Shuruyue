@@ -1,7 +1,7 @@
 """EMT of ASE for one element without periodic boundaries, compiled with numba.
 
 Same formulas, parameters and cutoff as `ase.calculators.emt.EMT` (the parameters are read from it), so energies and
-forces agree to round-off; check_against_ase() tests that. For Cu561 a force call is about 50 times faster.
+forces agree to round-off; check_against_ase() tests that. For Cu561 a time step is about 40 times faster.
 """
 
 from __future__ import annotations
