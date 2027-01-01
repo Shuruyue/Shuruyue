@@ -1,7 +1,7 @@
 """At which temperature the cluster melts and freezes, in the 16 runs of the case the header shows.
 
 a-CNA compares the neighbours of an atom with a perfect arrangement, so the vibrations of a hot crystal hide part of it: at
-1000 K a-CNA finds less than half of a crystal that is still intact. The vibrations are therefore removed before the
+1000 K a-CNA finds only about half of a crystal that is still intact. The vibrations are therefore removed before the
 crystalline atoms (fcc + hcp + icosahedral) are counted, in two independent ways:
 - relaxed: the atoms move downhill in energy (FIRE, same potential) until no force exceeds F_MAX. This is the count for
   melting. On cooling it is early, because relaxing completes a crystal that has only begun to grow, and the more so the

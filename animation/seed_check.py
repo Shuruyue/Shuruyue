@@ -32,8 +32,10 @@ from ovito.pipeline import Pipeline, StaticSource
 DATA = RUNS.parent
 HEADER_CASE = (6, "slow-freeze")
 CNA = CommonNeighborAnalysisModifier
-NAMES = {CNA.Type.FCC: "fcc", CNA.Type.HCP: "hcp", CNA.Type.ICO: "ico", CNA.Type.OTHER: "other", CNA.Type.BCC: "bcc"}
-CRYSTALLINE = [CNA.Type.FCC, CNA.Type.HCP, CNA.Type.ICO]
+# as plain integers: a-CNA returns NumPy integers, which do not find OVITO's own type names in a dictionary on every system
+NAMES = {int(CNA.Type.FCC): "fcc", int(CNA.Type.HCP): "hcp", int(CNA.Type.ICO): "ico", int(CNA.Type.OTHER): "other",
+         int(CNA.Type.BCC): "bcc"}
+CRYSTALLINE = [int(CNA.Type.FCC), int(CNA.Type.HCP), int(CNA.Type.ICO)]
 
 
 def a_cna(positions: np.ndarray) -> np.ndarray:

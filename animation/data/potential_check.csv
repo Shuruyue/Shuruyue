@@ -1,4 +1,7 @@
-quantity,value,unit
-fcc lattice constant,3.5898,Angstrom
-energy of hcp relative to fcc,-0.938,meV/atom
-intrinsic stacking-fault energy,-5.39,mJ/m2
+cutoff,quantity,value,unit
+ASE default,fcc lattice constant,3.5898,Angstrom
+ASE default,energy of hcp relative to fcc,-0.938,meV/atom
+ASE default,intrinsic stacking-fault energy,-5.39,mJ/m2
+copper,fcc lattice constant,3.5928,Angstrom
+copper,energy of hcp relative to fcc,5.206,meV/atom
+copper,intrinsic stacking-fault energy,29.84,mJ/m2

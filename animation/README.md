@@ -68,8 +68,8 @@ Freezing starts with a random event (nucleation), so one schedule ends different
   the end, the lower of the two in the middle. It is the middle in this number, not in every one: its share of hcp is
   the third highest of the 15 runs that end above 10 %.
 - **The schedule is the favorable one,** chosen because most of its runs crystallize. The middle `fast` run ends at 5 %.
-- **Slower cooling helps,** wherever the line is drawn: 15 of the 16 `slow-freeze` runs end above 10 %, against 7 of
-  the 16 `fast` runs; above 5 % it is 16 against 9, above 30 % 10 against 1.
+- **Slower cooling helps,** wherever the line is drawn between 2 % and 50 %: 15 of the 16 `slow-freeze` runs end
+  above 10 %, against 7 of the 16 `fast` runs; above 5 % it is 16 against 9, above 30 % 10 against 1.
 - **Size matters less here.** Cu<sub>147</sub> ends above 10 % about as often as Cu<sub>561</sub> with the same
   schedule (6 and 7 runs). The header shows the larger cluster because more of it is interior, where a-CNA can
   recognize a crystal: 309 of 561 atoms (55 %), against 55 of 147 (37 %).
@@ -114,6 +114,14 @@ a crystal that has only begun to grow (freezing at 620 K).
   on average in every stage, and within 22 K while the cluster freezes, so the thermostat absorbs the latent heat
   as it is released.
 
+## Correction
+
+Until December 26, 2026 this page gave 997 K for melting, about 390 K above freezing. Both numbers came from one `fast`
+run, the header at that time (`data/fast_s07_ase_emt.csv`). 997 K was the first set point at which a-CNA found less than
+half of the crystalline atoms of the start, but only because vibrations hid the others: the crystal was still intact.
+With the vibrations removed, the cluster melts at 1299 K and freezes at 601 K, 698 K apart (medians of the `slow-freeze`
+runs, see the table above). The analysis was wrong, not the simulation.
+
 ## Differences from standard practice
 
 - **Cooling rate.** The cluster freezes while it is cooled at 1 to 3 × 10<sup>12</sup> K/s, typical of MD: roughly a
@@ -130,8 +138,14 @@ a crystal that has only begun to grow (freezing at 620 K).
 - **Potential.** EMT is a fast, approximate many-body potential; its melting point and surface energies differ
   from experiment and from density functional theory. In ASE's version stacking faults cost nothing: hcp copper is
   0.9 meV/atom lower in energy than fcc, and an intrinsic stacking fault has −5 mJ/m² (`potential_check.py`), against
-  41 and 55 mJ/m² measured in copper ([Li et al. 2015](https://arxiv.org/abs/1511.08634), Table 3). The hcp share
-  above is therefore not that of real copper.
+  41 and 55 mJ/m² measured in copper ([Li et al. 2015](https://arxiv.org/abs/1511.08634), Table 3). The cause is
+  ASE's default cutoff, which is set by the largest atom in its parameter table (silver). With the cutoff set by
+  copper (`EMT(asap_cutoff=True)`), hcp is 5.2 meV/atom higher than fcc and the fault has 30 mJ/m².
+- **The hcp share may not be that of real copper.** By how much it differs is open: in 16 earlier `slow-freeze` runs
+  with the cutoff set by copper
+  ([`seed_check.csv` at commit 54daecc](https://github.com/Shuruyue/Shuruyue/blob/54daeccf29f4c23ffb96c51f932cda85c20cf1cb/animation/data/seed_check.csv)),
+  the median share was 40 % in the 12 runs that ended above 10 % (between 16 % and 58 %), not clearly lower than the
+  49 % above.
 - **Surface atoms.** a-CNA labels atoms by their full neighbor shell, so surface atoms are "other" even in a
   perfect crystal: 252 of the 561 atoms (45 %) here.
 - **Presentation.** The camera turn, the cut and the even spacing of the shown frames in time are for display
