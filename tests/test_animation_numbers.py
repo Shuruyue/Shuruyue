@@ -188,12 +188,16 @@ class AnimationNumbers(unittest.TestCase):
         self.quoted(f"{ten[0]} of the 16 `slow-freeze` runs end above 10 %, against {ten[1]} of the 16 `fast` runs; above 5 % "
                     f"it is {above(self.slow, .05)} against {above(self.fast, .05)}, above 30 % {above(self.slow, .3)} against "
                     f"{above(self.fast, .3)}.")
+        self.quoted("wherever the line is drawn between 2 % and 50 %")
+        for line in range(20, 501):
+            self.assertGreater(above(self.slow, line / 1000), above(self.fast, line / 1000))
         self.quoted(f"({ten[2]} and {ten[1]} runs)")
         share = {row["seed"]: float(row["hcp"]) / float(row["crystalline"]) for row in self.slow if row["seed"] in self.frozen}
         low, *_, high = sorted(share, key=share.get)
         self.quoted(f"between {100 * share[low]:.0f} % (seed {low}) and {100 * share[high]:.0f} % (seed {high}) of the "
                     f"crystalline atoms in the {ten[0]} `slow-freeze` runs that end above 10 %, with a median of "
                     f"{100 * statistics.median(share.values()):.0f} %, and {100 * share[self.shown['seed']]:.0f} % in the run shown")
+        self.quoted(f"not clearly lower than the {100 * statistics.median(share.values()):.0f} % above")
         rank = sorted(share.values(), reverse=True).index(share[self.shown["seed"]])
         self.quoted(f"is the {('highest', 'second highest', 'third highest')[rank]} of the {len(share)} runs that end above 10 %")
 
@@ -212,6 +216,22 @@ class AnimationNumbers(unittest.TestCase):
         self.quoted(f"(melting at {median['melts, other count']:.0f} K, median)")
         self.quoted(f"(freezing at {median['freezes, other count']:.0f} K)")
         self.quoted(f"until no force exceeds {settings('melting_freezing.py')['F_MAX']} eV/Å")
+
+    def test_correction(self):
+        old = numbers("fast_s07_ase_emt.csv")
+        start, end = (mean(crystalline(r) for r in old if first <= r["time_ps"] <= last) for first, last in ((0, 20), (500, 530)))
+        half_gone = next(r for r in old if r["time_ps"] > 20 and crystalline(r) < start / 2)
+        half_back = next(r for r in old if r["time_ps"] > 100 and crystalline(r) > end / 2)
+        self.quoted(f"gave {half_gone['target_K']:.0f} K for melting, about "
+                    f"{round(half_gone['target_K'] - half_back['target_K'], -1):.0f} K above freezing")
+        self.quoted(f"{half_gone['target_K']:.0f} K was the first set point at which a-CNA found less than half")
+        # at that set point the crystal is still whole in every run
+        relaxed = next(r for r in self.counts if r["time_ps"] == half_gone["time_ps"])
+        for seed in (row["seed"] for row in self.slow):
+            self.assertEqual(relaxed[f"relaxed_s{int(seed):02d}"], self.counts[0][f"relaxed_s{int(seed):02d}"])
+        melts = statistics.median(self.points["relaxed"][row["seed"]][0] for row in self.slow)
+        freezes = statistics.median(self.points["averaged"][seed][1] for seed in self.frozen)
+        self.quoted(f"the cluster melts at {melts:.0f} K and freezes at {freezes:.0f} K, {melts - freezes:.0f} K apart")
 
     def test_vibrations_hide_part_of_a_hot_crystal(self):
         now = next(r for r in self.frames if r["time_ps"] == 60)
@@ -268,9 +288,12 @@ class AnimationNumbers(unittest.TestCase):
                     f"{mean(r['rms_meV_per_atom'] for r in two):.3f} at 2 fs")
 
     def test_potential_check(self):
-        value = {row["quantity"]: float(row["value"]) for row in load("potential_check.csv")}
-        self.quoted(f"hcp copper is {-value['energy of hcp relative to fcc']:.1f} meV/atom lower in energy than fcc, and an "
-                    f"intrinsic stacking fault has −{-value['intrinsic stacking-fault energy']:.0f} mJ/m²")
+        value = {(row["cutoff"], row["quantity"]): float(row["value"]) for row in load("potential_check.csv")}
+        hcp, fault = ({cutoff: value[cutoff, quantity] for cutoff in ("ASE default", "copper")}
+                      for quantity in ("energy of hcp relative to fcc", "intrinsic stacking-fault energy"))
+        self.quoted(f"hcp copper is {-hcp['ASE default']:.1f} meV/atom lower in energy than fcc, and an intrinsic stacking "
+                    f"fault has −{-fault['ASE default']:.0f} mJ/m²")
+        self.quoted(f"hcp is {hcp['copper']:.1f} meV/atom higher than fcc and the fault has {fault['copper']:.0f} mJ/m²")
 
 
 if __name__ == "__main__":
