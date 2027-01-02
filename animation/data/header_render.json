@@ -1,9 +1,9 @@
 {
-  "run": "cu561_slow-freeze_s07",
+  "run": "cu561_slow-freeze_s02",
   "frames": 120,
   "sha256": {
-    "header_run.csv": "b845bcbc8b13a3c2ebd50f23ec7e3a5ba461d682d2cc51e11d6bf47b2c59c3dc",
-    "crystallization-light.webp": "73d93c5016c3639f2fd62d2300f43f0a6cd7dc93fdd51663a15365c396023b97",
-    "crystallization-dark.webp": "e06ffb4367bf24004fc1650cbf01a6932532cde889de6d156d3c4acc6372e13f"
+    "header_run.csv": "f70acab6ebeede4560a13c5865f955463bcdd6dca2fc3fee58268180aa44d920",
+    "crystallization-light.webp": "2dfe5ef444846a5fb22b7d0ef2062c94eeb448e147ffbb662842eb5c00dde80c",
+    "crystallization-dark.webp": "dd6e4ef22dbaf717a46e56b97b35ef9f9ba6759153f4bd0240102ae7459f4148"
   }
 }

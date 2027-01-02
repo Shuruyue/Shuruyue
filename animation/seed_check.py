@@ -60,8 +60,8 @@ def kabsch_align(frames: np.ndarray) -> np.ndarray:
     return out
 
 
-def analyse(job: tuple[int, str, int]) -> tuple[dict, list[dict]]:
-    """The run's row of seed_check.csv, and its frames as rows of header_run.csv."""
+def analyse(job: tuple) -> tuple[dict, list[dict]]:
+    """The run's row of seed_check.csv, and its frames as rows of header_run.csv; job: the arguments of run_path."""
     with np.load(run_path(*job)) as md:
         positions = md["positions"].astype(np.float64)
         t, target, kinetic = md["time_ps"], md["target_K"], md["kinetic_K"]
@@ -74,7 +74,7 @@ def analyse(job: tuple[int, str, int]) -> tuple[dict, list[dict]]:
                **{name: f"{share[name][k]:.4f}" for name in ("fcc", "hcp", "ico", "other", "bcc")},
                "center": NAMES[center[k]]} for k in range(len(t))]
 
-    _, name, seed = job
+    name, seed = job[1:3]
     final_hold = t >= sum(duration for duration, _ in SCHEDULES[name][:-1])
     fcc, hcp, ico = (share[NAMES[kind]][final_hold].mean() for kind in CRYSTALLINE)
     return {"atoms": positions.shape[1], "schedule": name, "seed": seed, "fcc": f"{fcc:.4f}", "hcp": f"{hcp:.4f}",

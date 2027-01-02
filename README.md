@@ -28,4 +28,4 @@ I build small tools for computational materials science and check the numbers th
   </picture>
 </p>
 
-<sub>The header is a real simulation, not a drawing: a copper nanocluster of 561 atoms is heated to 1400 K, melts, and is cooled back to 300 K, crystallizing again on the way down (ASE effective-medium-theory potential, Langevin thermostat), cut in half and colored by adaptive common neighbor analysis in OVITO. How it freezes is partly chance: in 16 runs, 8 to 51 % of the atoms ended up crystalline (47 % at the start); this is the middle run, with 37 %. Script, settings and data: [animation/](animation/).</sub>
+<sub>The header is a real simulation, not a drawing: a copper nanocluster of 561 atoms is heated to 1400 K, melts, and is cooled back to 300 K, crystallizing again on the way down (ASE effective-medium-theory potential, Langevin thermostat), cut in half and colored by adaptive common neighbor analysis in OVITO. How it freezes is partly chance: in 16 runs, 8 to 51 % of the atoms ended up crystalline (47 % at the start); this is the middle run, with 45 %. Script, settings and data: [animation/](animation/).</sub>
