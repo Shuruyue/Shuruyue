@@ -1,7 +1,8 @@
 """EMT of ASE for one element without periodic boundaries, compiled with numba.
 
-Same formulas, parameters and cutoff as `ase.calculators.emt.EMT` (the parameters are read from it), so energies and
-forces agree to round-off; check_against_ase() tests that. For Cu561 a time step is about 40 times faster.
+Same formulas, parameters and cutoff as `ase.calculators.emt.EMT(asap_cutoff=True)` (the parameters are read from it), so
+energies and forces agree to round-off; check_against_ase() tests that. asap_cutoff=True sets the cutoff by the element
+itself and not by silver, see potential_check.py. For Cu561 a time step is about 45 times faster.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ class FastEMT(Calculator):
         super().__init__()
         if len(set(atoms.numbers)) != 1 or atoms.pbc.any():
             raise ValueError("FastEMT is for one element without periodic boundaries")
-        reference = EMT()
+        reference = EMT(asap_cutoff=True)
         reference.initialize(atoms)
         names = ("E0", "s0", "V0", "eta2", "kappa", "lambda", "inv12gamma1", "neghalfv0overgamma2")
         self.constants = (reference.rc, reference.rc_list, reference.acut, *(float(reference.par[k][0]) for k in names))
@@ -101,7 +102,7 @@ def check_against_ase(atoms: Atoms) -> None:
         moved = atoms.copy()
         moved.positions += rng.normal(0.0, sigma, moved.positions.shape)
         results = []
-        for calc in (EMT(), fast):
+        for calc in (EMT(asap_cutoff=True), fast):
             moved.calc = calc
             results.append((moved.get_potential_energy() / len(moved), moved.get_forces()))
         (e_ase, f_ase), (e_fast, f_fast) = results

@@ -1,6 +1,7 @@
 """Molecular dynamics of a Cu nanocluster (Mackay icosahedron, 147 or 561 atoms): melt it, then cool it until it crystallizes again.
 
-Potential: effective medium theory (EMT, Jacobsen, Stoltze & Norskov 1996) as shipped with ASE, compiled (fast_emt.py).
+Potential: effective medium theory (EMT, Jacobsen, Stoltze & Norskov 1996) as shipped with ASE, compiled (fast_emt.py), with
+the cutoff set by copper (see potential_check.py).
 Thermostat: Langevin. The temperature follows a piecewise-linear schedule (see SCHEDULES).
 
 Freezing is partly chance, so every case in CASES is run with seeds 1 to 16. A run is saved as soon as it ends, and a run
@@ -28,6 +29,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 from ase import units
+from ase.calculators.emt import EMT
 from ase.cluster import Icosahedron
 from ase.constraints import FixCom
 from ase.md.langevin import Langevin
@@ -37,14 +39,13 @@ from fast_emt import FastEMT, check_against_ase
 # (duration in ps, temperature at the end of the segment in K); the run starts at T_START.
 T_START = 300.0
 SCHEDULES = {
-    # melt; 4 K/ps to 1000 K, then 1 K/ps through the freezing range, then 3 K/ps to 300 K
+    # melt; 4 K/ps to 1000 K, then 1 K/ps through the whole freezing range to 300 K
     "slow-freeze": [
         (20.0, 300.0),    # equilibrate the Mackay icosahedron
         (60.0, 1400.0),   # heat well above the cluster's melting range
         (20.0, 1400.0),   # hold: fully liquid
         (100.0, 1000.0),
-        (400.0, 600.0),
-        (100.0, 300.0),
+        (700.0, 300.0),
         (30.0, 300.0),    # hold
     ],
     # same heating; 2.75 K/ps all the way down
@@ -74,36 +75,37 @@ def target_temperature(t_ps: float, schedule: list) -> float:
     return temp0
 
 
-def settings(shells: int, name: str, seed: int) -> dict:
+def settings(shells: int, name: str, seed: int, compiled: bool = True) -> dict:
     """Everything that decides the outcome of a run (up to round-off); stored with it and compared before a rerun."""
     return {"shells": shells, "schedule_name": name, "schedule": [list(part) for part in SCHEDULES[name]],
             "T_start_K": T_START, "dt_fs": DT_FS, "friction_per_fs": FRICTION_PER_FS, "save_every": SAVE_EVERY,
-            "seed": seed, "potential": "EMT (ase.calculators.emt), compiled in fast_emt.py"}
+            "seed": seed,
+            "potential": "EMT (ase.calculators.emt, asap_cutoff=True)" + ", compiled in fast_emt.py" * compiled}
 
 
-def run_path(shells: int, name: str, seed: int) -> Path:
-    return RUNS / f"cu{len(Icosahedron('Cu', noshells=shells))}_{name}_s{seed:02d}.npz"
+def run_path(shells: int, name: str, seed: int, compiled: bool = True) -> Path:
+    return RUNS / f"cu{len(Icosahedron('Cu', noshells=shells))}_{name}_s{seed:02d}{'' if compiled else '_ase'}.npz"
 
 
-def is_done(shells: int, name: str, seed: int) -> bool:
+def is_done(shells: int, name: str, seed: int, compiled: bool = True) -> bool:
     """Whether the run is saved with the same settings; a damaged file counts as missing, so the run is repeated."""
-    path = run_path(shells, name, seed)
+    path = run_path(shells, name, seed, compiled)
     if not path.exists():
         return False
     try:
         with np.load(path) as saved:
-            return json.loads(str(saved["settings"])) == settings(shells, name, seed)
+            return json.loads(str(saved["settings"])) == settings(shells, name, seed, compiled)
     except (BadZipFile, EOFError, KeyError, ValueError):
         return False
 
 
-def simulate(shells: int, name: str, seed: int) -> tuple[str, float]:
-    """One run from start to end; saves it and returns the file name and the run time in minutes."""
+def simulate(shells: int, name: str, seed: int, compiled: bool = True) -> tuple[str, float]:
+    """One run from start to end, with the compiled EMT or ASE's own; saves it, returns the file name and the minutes it took."""
     t_wall = time.perf_counter()
     schedule = SCHEDULES[name]
     atoms = Icosahedron("Cu", noshells=shells)
     atoms.center(vacuum=10.0)
-    atoms.calc = FastEMT(atoms)
+    atoms.calc = FastEMT(atoms) if compiled else EMT(asap_cutoff=True)
     atoms.set_constraint(FixCom())  # keep the cluster in place; ASE's recommended form
 
     rng = np.random.default_rng(seed)
@@ -131,12 +133,12 @@ def simulate(shells: int, name: str, seed: int) -> tuple[str, float]:
     record = {"date_utc": datetime.now(UTC).isoformat(timespec="seconds"), "minutes": round(minutes, 2),
               "platform": platform.platform(), "python": platform.python_version(),
               **{package: version(package) for package in ("ase", "numba", "numpy")}}
-    path = run_path(shells, name, seed)
+    path = run_path(shells, name, seed, compiled)
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")  # renamed when complete, so a file with the final name is never half written
     with open(part, "wb") as f:
         np.savez_compressed(f, positions=np.array(frames), time_ps=np.array(times), target_K=np.array(targets),
-                            kinetic_K=np.array(kinetic), settings=json.dumps(settings(shells, name, seed)),
+                            kinetic_K=np.array(kinetic), settings=json.dumps(settings(shells, name, seed, compiled)),
                             record=json.dumps(record))
     part.replace(path)
     return path.name, minutes

@@ -3,8 +3,9 @@
 A stacking fault costs energy in real copper, so its close-packed layers stack as fcc with few faults. This script computes
 the same energies with the potential of the simulation (ASE's EMT), for perfect crystals at 0 K.
 
-ASE sets the cutoff of EMT by the largest atom in its parameter table (silver), whichever atoms are present. That is the
-potential of the simulation. For comparison, the energies are also computed with the cutoff set by copper (asap_cutoff=True).
+ASE sets the cutoff of EMT by the largest atom in its parameter table (silver), whichever atoms are present, unless
+asap_cutoff=True sets it by the atoms of the system. The simulation uses the cutoff set by copper; the energies with ASE's
+default are computed for comparison.
 
 Output: animation/data/potential_check.csv (one row per cutoff and quantity).
 
